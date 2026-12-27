@@ -4,7 +4,7 @@ from target_agent.agent import AgentRunResult, EmailAssistantAgent, GeminiBacken
 from target_agent.logging_utils import StepLogEntry, StepLogger, ToolCallRecord, UsageRecord
 from target_agent.tools import WorkspaceState
 
-__version__ = "0.7.2"
+__version__ = "0.7.3"
 
 __all__ = [
     "AgentRunResult",

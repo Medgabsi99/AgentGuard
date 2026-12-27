@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 
+DASHBOARD_URL = "https://agentguard-dashboard.streamlit.app"
 DEMO_VIDEO_URL = (
     "https://github.com/Medgabsi99/AgentGuard/releases/download/"
     "v0.7.0/agentguard_v07_full_tour_part1.mp4"
@@ -202,8 +203,9 @@ def render_landing_html(
         tamper-evident SHA-256 audit logs.
       </p>
       <div class="actions">
+        <a class="btn primary" href="{DASHBOARD_URL}">Open Live Dashboard</a>
         <a
-          class="btn primary"
+          class="btn"
           href="https://github.com/Medgabsi99/AgentGuard"
         >View GitHub Repository</a>
         <a

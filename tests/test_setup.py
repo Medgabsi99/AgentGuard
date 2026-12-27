@@ -15,9 +15,9 @@ def test_python_version_is_3_12() -> None:
 
 
 def test_packages_expose_matching_versions() -> None:
-    assert agentguard.__version__ == "0.7.2"
-    assert target_agent.__version__ == "0.7.2"
-    assert benchmark.__version__ == "0.7.2"
+    assert agentguard.__version__ == "0.7.3"
+    assert target_agent.__version__ == "0.7.3"
+    assert benchmark.__version__ == "0.7.3"
 
 
 def test_expected_project_layout_exists() -> None:

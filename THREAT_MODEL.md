@@ -1,6 +1,6 @@
 # AgentGuard — Threat Model
 
-**Version:** 0.7.2 (HTML Landing Page with Strict CSP, Tamper-Evident Audit Chain, Mutation Fuzzer, ROC Calibration & Prometheus)  
+**Version:** 0.7.3 (Live Public Dashboard + CSP-Hardened HTML Landing Page + Tamper-Evident Audit Chain)  
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
 **Scope:** AgentGuard firewall library (`agentguard/`), HTTP API (`agentguard/api.py`), observability dashboard (`dashboard/`), tracing (`agentguard/observability/`), and synthetic email target agent (`target_agent/`).
 

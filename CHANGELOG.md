@@ -3,6 +3,12 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.3] - 2026-12-27
+
+### Added & Fixed
+- **Live Streamlit Community Cloud dashboard:** deployed publicly at `https://agentguard-dashboard.streamlit.app` (fixed `sys.path` bootstrap and repo-root asset paths in `dashboard/app.py` and `dashboard/data.py`, `fcf29ba`).
+- **Cross-linked live demos:** added **Open Live Dashboard** primary button to the Render API HTML landing page (`agentguard/landing.py`), live badges & links in `README.md`, and updated GitHub repository Homepage URL to `https://agentguard-dashboard.streamlit.app`.
+
 ## [0.7.2] - 2026-12-27
 
 ### Added

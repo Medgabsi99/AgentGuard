@@ -140,13 +140,14 @@ def test_api_ready_metrics_and_target_agent_service(tmp_path: Path) -> None:
     # Content-negotiated GET /: JSON for API callers, CSP-hardened HTML for browsers
     root_json = fw_client.get("/", headers={"Accept": "application/json"})
     assert root_json.status_code == 200
-    assert root_json.json()["version"] == "0.7.2"
+    assert root_json.json()["version"] == "0.7.3"
     root_html = fw_client.get("/", headers={"Accept": "text/html,application/xhtml+xml"})
     assert root_html.status_code == 200
     assert "text/html" in root_html.headers["content-type"]
     assert "default-src 'none'" in root_html.headers["content-security-policy"]
     assert root_html.headers["x-frame-options"] == "DENY"
     assert "AgentGuard Firewall API" in root_html.text
+    assert "https://agentguard-dashboard.streamlit.app" in root_html.text
     assert "https://github.com/Medgabsi99/AgentGuard" in root_html.text
 
     fw_client.post(
