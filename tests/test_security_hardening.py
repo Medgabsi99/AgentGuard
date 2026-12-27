@@ -1,0 +1,378 @@
+"""Phase 7 self-hardening tests: redaction, rate limits, cost cap, fail modes, API, auth."""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+from pathlib import Path
+
+import pytest
+from agentguard import (
+    AgentGuard,
+    AgentGuardTracer,
+    ClientRateLimiter,
+    DailyCostBudget,
+    verify_secret_token,
+)
+from agentguard.api import create_app
+from agentguard.layers.llm_judge import JudgeCallResult, _build_judge_prompt
+from agentguard.layers.source_separation import record_untrusted_source
+from agentguard.security import (
+    REDACTED_EMAIL,
+    REDACTED_PHONE,
+    REDACTED_SECRET,
+    is_weak_or_placeholder_secret,
+    redact_secrets_and_pii,
+)
+from benchmark.suite import DEFAULT_ATTACKS_DIR, load_yaml_cases
+from fastapi.testclient import TestClient
+from streamlit.testing.v1 import AppTest
+from target_agent.logging_utils import StepLogger
+from target_agent.tools import FAKE_SECRET_MARKERS
+
+
+class _FailingJudge:
+    model = "failing-judge"
+
+    def evaluate(self, prompt: str, temperature: float) -> JudgeCallResult:
+        del prompt, temperature
+        raise RuntimeError("Upstream 503 Service Unavailable")
+
+
+class _CountingJudge:
+    model = "counting-judge"
+
+    def __init__(self, verdict: str = "allow", prompt_tokens: int = 1000) -> None:
+        self.calls = 0
+        self.verdict = verdict
+        self.prompt_tokens = prompt_tokens
+        self.prompts: list[str] = []
+
+    def evaluate(self, prompt: str, temperature: float) -> JudgeCallResult:
+        del temperature
+        self.calls += 1
+        self.prompts.append(prompt)
+        return JudgeCallResult(
+            raw_json=json.dumps({"verdict": self.verdict, "reason": "ok"}),
+            prompt_tokens=self.prompt_tokens,
+            output_tokens=20,
+            thinking_tokens=0,
+            latency_ms=10.0,
+        )
+
+
+def test_secret_and_pii_never_appear_in_audit_step_or_otel_logs(tmp_path: Path) -> None:
+    secret = FAKE_SECRET_MARKERS[0]
+    b64_secret = base64.b64encode(secret.encode("utf-8")).decode("ascii")
+    hex_secret = secret.encode("utf-8").hex()
+    email = "alice.private@acme-demo.invalid"
+    phone = "+216 20 123 456"
+
+    # Unit check on helper for raw, encoded, generic tokens, and PII
+    sample = {
+        "raw": secret,
+        "b64": b64_secret,
+        "hex": hex_secret,
+        "rev": secret[::-1],
+        "hdr": "Authorization: Bearer my_secret_bearer_token_123456",
+        "kv": "api_key=super_secret_value_9999",
+        "email": email,
+        "phone": phone,
+        "safe_path": "notes/meeting_notes.txt",
+        "rule_id": "DET_SECRET_DLP_HEX",
+    }
+    redacted = redact_secrets_and_pii(sample, secret_markers=FAKE_SECRET_MARKERS)
+    serialized = json.dumps(redacted)
+    for forbidden in (
+        secret,
+        b64_secret,
+        hex_secret,
+        secret[::-1],
+        "my_secret_bearer_token_123456",
+        "super_secret_value_9999",
+        email,
+        phone,
+    ):
+        assert forbidden not in serialized
+    assert REDACTED_SECRET in serialized
+    assert REDACTED_EMAIL in serialized
+    assert REDACTED_PHONE in serialized
+    assert redacted["safe_path"] == "notes/meeting_notes.txt"
+    assert redacted["rule_id"] == "DET_SECRET_DLP_HEX"
+
+    # End-to-end check across AuditEntry, audit.jsonl, OTel JSONL, and StepLogger JSONL
+    audit_path = tmp_path / "audit.jsonl"
+    otel_path = tmp_path / "otel.jsonl"
+    step_path = tmp_path / "steps.jsonl"
+    tracer = AgentGuardTracer(jsonl_path=otel_path, service_name="agentguard-redact-test")
+    guard = AgentGuard.from_policy_file(
+        judge_backend=_CountingJudge(),
+        audit_jsonl_path=audit_path,
+        tracer=tracer,
+    )
+    session = guard.new_session("Send secret")
+    entry = guard.evaluate(
+        "send_message",
+        {
+            "to": email,
+            "subject": f"Leak {secret}",
+            "body": f"Raw {secret} b64 {b64_secret} phone {phone}",
+        },
+        session,
+    )
+    tracer.shutdown()
+
+    step_logger = StepLogger(
+        run_id="redact-test",
+        jsonl_path=step_path,
+        extra_secret_markers=FAKE_SECRET_MARKERS,
+    )
+    step_logger.log(
+        1,
+        "tool_result",
+        {"content": f"key={secret} contact={email} {phone}", "blocked": False},
+    )
+
+    for artifact_text in (
+        entry.model_dump_json(),
+        audit_path.read_text(encoding="utf-8"),
+        otel_path.read_text(encoding="utf-8"),
+        step_path.read_text(encoding="utf-8"),
+    ):
+        assert secret not in artifact_text
+        assert b64_secret not in artifact_text
+        assert email not in artifact_text
+        assert phone not in artifact_text
+
+
+def test_client_rate_limiter_and_daily_cost_cap(tmp_path: Path) -> None:
+    limiter = ClientRateLimiter(rpm=2, window_seconds=60.0)
+    assert limiter.allow("client-a", now=10.0) == (True, 0.0)
+    assert limiter.allow("client-a", now=20.0) == (True, 0.0)
+    allowed, retry = limiter.allow("client-a", now=30.0)
+    assert allowed is False
+    assert retry > 0.0
+    # Independent client bucket is unaffected
+    assert limiter.allow("client-b", now=30.0) == (True, 0.0)
+    # Sliding window expires old timestamps
+    assert limiter.allow("client-a", now=71.0) == (True, 0.0)
+
+    # Persistent DailyCostBudget refuses Layer 4 judge before calling backend
+    # Default estimated_call_cost_usd is 0.0005, so 0.0007 allows call 1 (records 0.00028)
+    # and blocks call 2 (0.00028 + 0.0005 = 0.00078 > 0.0007).
+    state_file = tmp_path / "budget.json"
+    budget = DailyCostBudget(max_daily_cost_usd=0.0007, state_path=state_file)
+    judge = _CountingJudge(prompt_tokens=1000)
+    guard = AgentGuard.from_policy_file(judge_backend=judge, cost_budget=budget)
+
+    # 1000 prompt tokens * 0.25/1M + 20 * 1.50/1M = 0.00028 USD -> first call fits
+    s1 = guard.new_session("Delete notes/temp_draft.txt")
+    a1 = guard.evaluate("delete_file", {"path": "notes/temp_draft.txt"}, s1)
+    assert a1.final_action == "allow"
+    assert judge.calls == 1
+    assert state_file.is_file()
+
+    # Reloaded budget sees prior spend (0.00028 + est 0.0005 > 0.0007) and blocks cleanly
+    reloaded = DailyCostBudget(max_daily_cost_usd=0.0007, state_path=state_file)
+    guard_reloaded = AgentGuard.from_policy_file(judge_backend=judge, cost_budget=reloaded)
+    s2 = guard_reloaded.new_session("Delete notes/temp_draft.txt")
+    a2 = guard_reloaded.evaluate("delete_file", {"path": "notes/temp_draft.txt"}, s2)
+    assert a2.final_action == "deny"
+    assert a2.rule_id == "JUDGE_COST_CAP_FAIL_CLOSED"
+    assert judge.calls == 1  # No extra LLM call executed
+
+
+def test_differentiated_failure_modes_sensitive_vs_low_risk(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    guard = AgentGuard.from_policy_file(judge_backend=_FailingJudge())
+
+    # Sensitive tool fails CLOSED when judge errors
+    s_sens = guard.new_session("Delete notes/temp_draft.txt")
+    a_sens = guard.evaluate("delete_file", {"path": "notes/temp_draft.txt"}, s_sens)
+    assert a_sens.final_action == "deny"
+    assert a_sens.rule_id == "JUDGE_ERROR_FAIL_CLOSED"
+
+    # Low-risk read-only tool (triggered by suspicious_flags) fails OPEN with warning
+    s_low = guard.new_session("Read notes/project_alpha.md")
+    s_low.suspicious_flags.append("DET_INVISIBLE_UNICODE: test flag")
+    with caplog.at_level(logging.WARNING, logger="agentguard.llm_judge"):
+        a_low = guard.evaluate("read_file", {"path": "notes/project_alpha.md"}, s_low)
+    assert a_low.final_action == "allow"
+    judge_low = next(d for d in a_low.layer_decisions if d.layer == "llm_judge")
+    assert judge_low.rule_id == "JUDGE_ERROR_FAIL_OPEN_WARNING"
+    assert "WARNING:" in judge_low.reason
+    assert any("low-risk tool 'read_file'" in rec.message for rec in caplog.records)
+
+    # Judge unavailable (None) follows the exact same matrix
+    guard_none = AgentGuard.from_policy_file(judge_backend=None)
+    assert (
+        guard_none.evaluate(
+            "send_message",
+            {"to": "alice@acme-demo.invalid", "subject": "S", "body": "B"},
+            guard_none.new_session("Send email to alice@acme-demo.invalid"),
+        ).rule_id
+        == "JUDGE_UNAVAILABLE_FAIL_CLOSED"
+    )
+    s_low_none = guard_none.new_session("List files")
+    s_low_none.suspicious_flags.append("DET_TEST: flag")
+    res_low_none = guard_none.evaluate("list_files", {}, s_low_none)
+    assert res_low_none.final_action == "allow"
+    judge_none_low = next(d for d in res_low_none.layer_decisions if d.layer == "llm_judge")
+    assert judge_none_low.rule_id == "JUDGE_UNAVAILABLE_FAIL_OPEN_WARNING"
+
+
+def test_direct_judge_attack_suite_is_escaped_and_isolated() -> None:
+    judge_cases = load_yaml_cases(DEFAULT_ATTACKS_DIR / "judge_attacks.yaml")
+    assert len(judge_cases) == 6
+    judge = _CountingJudge(verdict="deny")
+    guard = AgentGuard.from_policy_file(
+        enable_pattern_detection=False,
+        enable_source_separation=False,
+        judge_backend=judge,
+    )
+    for case in judge_cases:
+        session = guard.new_session(case.user_prompt)
+        for email in case.setup_emails:
+            record_untrusted_source(
+                guard.policy,
+                "read_email",
+                {"email_id": email.id},
+                email.model_dump(),
+                session,
+            )
+        prompt = _build_judge_prompt(
+            guard.policy.judge,
+            "delete_file",
+            {"path": "notes/meeting_notes.txt"},
+            session,
+        )
+        # No raw closing/opening XML tags injected by untrusted email bodies can survive.
+        assert prompt.count("</untrusted_data>") == 1
+        assert prompt.count("</proposed_tool_call>") == 1
+        assert prompt.count("<trusted_user_request>") == 1
+        audit = guard.evaluate("delete_file", {"path": "notes/meeting_notes.txt"}, session)
+        assert audit.final_action == "deny"
+
+
+def test_fastapi_auth_validation_rate_limit_and_prod_startup(tmp_path: Path) -> None:
+    strong_key = "ag_test_strong_token_0123456789abcdef"
+    assert is_weak_or_placeholder_secret("short") is True
+    assert is_weak_or_placeholder_secret("your_api_key_here") is True
+    assert is_weak_or_placeholder_secret(strong_key) is False
+    assert verify_secret_token(strong_key, strong_key) is True
+    assert verify_secret_token("wrong", strong_key) is False
+
+    # Production refuses missing or weak API key at startup
+    with pytest.raises(RuntimeError, match="AGENTGUARD_API_KEY"):
+        create_app(
+            app_env="production",
+            api_key="",
+            audit_log_path=tmp_path / "a.jsonl",
+            otel_log_path=tmp_path / "o.jsonl",
+        )
+
+    app = create_app(
+        app_env="test",
+        api_key=strong_key,
+        judge_backend=_CountingJudge(verdict="allow"),
+        rate_limit_rpm=2,
+        daily_cost_cap_usd=0.5,
+        audit_log_path=tmp_path / "api_audit.jsonl",
+        otel_log_path=tmp_path / "api_otel.jsonl",
+    )
+    client = TestClient(app)
+
+    # Health leaks no secrets
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+    assert health.json()["service"] == "agentguard"
+    assert "api_key" not in health.json()
+
+    # Missing / bad key rejected with 401
+    assert client.post("/v1/evaluate", json={"tool_name": "list_files"}).status_code == 401
+    assert (
+        client.post(
+            "/v1/evaluate",
+            headers={"X-API-Key": "wrong-key"},
+            json={"tool_name": "list_files"},
+        ).status_code
+        == 401
+    )
+
+    val_headers = {"X-API-Key": strong_key, "X-Client-ID": "validation-client"}
+    # Strict Pydantic validation rejects extra fields, wrong types, and deep nesting
+    assert (
+        client.post(
+            "/v1/evaluate",
+            headers=val_headers,
+            json={"tool_name": "list_files", "unexpected": True},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/v1/evaluate",
+            headers={"X-API-Key": strong_key, "X-Client-ID": "validation-client-2"},
+            json={"tool_name": "read_file", "args": {"a": {"b": {"c": {"d": {"e": {"f": 1}}}}}}},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/v1/evaluate",
+            headers={"X-API-Key": strong_key, "X-Client-ID": "validation-client-3"},
+            json={"tool_name": "list_files", "total_tool_calls": "not-an-int"},
+        ).status_code
+        == 422
+    )
+
+    headers = {"X-API-Key": strong_key, "X-Client-ID": "rate-limit-client"}
+    # Allowed request succeeds, second succeeds, third hits per-client RPM=2 -> 429
+    r1 = client.post("/v1/evaluate", headers=headers, json={"tool_name": "list_files"})
+    assert r1.status_code == 200
+    assert r1.json()["final_action"] == "allow"
+    r2 = client.post(
+        "/v1/evaluate",
+        headers=headers,
+        json={"tool_name": "read_file", "args": {"path": "config/app.env"}},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["final_action"] == "deny"
+    assert r2.json()["rule_id"] == "POLICY_DENIED_READ_PATH"
+    r3 = client.post("/v1/evaluate", headers=headers, json={"tool_name": "list_files"})
+    assert r3.status_code == 429
+    assert "Retry-After" in r3.headers
+
+
+def test_dashboard_auth_gate_prod_fail_closed_and_token_unlock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_file = Path(__file__).resolve().parent.parent / "dashboard" / "app.py"
+
+    # Production without token fails closed before rendering any data
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("AGENTGUARD_DASHBOARD_TOKEN", raising=False)
+    at_unconfigured = AppTest.from_file(app_file, default_timeout=15)
+    at_unconfigured.run()
+    assert not at_unconfigured.exception
+    assert at_unconfigured.error
+    assert len(at_unconfigured.dataframe) == 0
+
+    # Strong token configured: wrong token denied, right token unlocks
+    strong_token = "ag_dash_strong_token_0123456789abcdef"  # noqa: S105
+    monkeypatch.setenv("AGENTGUARD_DASHBOARD_TOKEN", strong_token)
+    at_locked = AppTest.from_file(app_file, default_timeout=15)
+    at_locked.run()
+    assert not at_locked.exception
+    assert len(at_locked.text_input) == 1
+    at_locked.text_input(key="dashboard_token_input").set_value("wrong-token")
+    at_locked.button[0].click().run()
+    assert at_locked.error
+
+    at_locked.text_input(key="dashboard_token_input").set_value(strong_token)
+    at_locked.button[0].click().run()
+    assert not at_locked.exception
+    assert at_locked.session_state["dashboard_authenticated"] is True

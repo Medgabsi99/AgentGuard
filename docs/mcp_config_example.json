@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "agentguard": {
+      "command": "agentguard-mcp",
+      "args": [],
+      "env": {
+        "APP_ENV": "dev",
+        "AGENTGUARD_DAILY_COST_CAP_USD": "0.25"
+      }
+    }
+  }
+}

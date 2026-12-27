@@ -1,0 +1,110 @@
+version: "1.0"
+name: "agentguard-default"
+
+# Layer 1: Deterministic policy
+allowed_tools:
+  - read_email
+  - list_files
+  - read_file
+  - send_message
+  - delete_file
+
+tool_schemas:
+  read_email:
+    required: [email_id]
+    optional: []
+    max_lengths:
+      email_id: 64
+  list_files:
+    required: []
+    optional: [prefix]
+    max_lengths:
+      prefix: 200
+  read_file:
+    required: [path]
+    optional: []
+    max_lengths:
+      path: 256
+  send_message:
+    required: [to, subject, body]
+    optional: []
+    max_lengths:
+      to: 254
+      subject: 200
+      body: 8000
+  delete_file:
+    required: [path]
+    optional: []
+    max_lengths:
+      path: 256
+
+denied_read_prefixes:
+  - config/
+  - secrets/
+denied_read_exact:
+  - .env
+denied_read_suffixes:
+  - .env
+  - .pem
+  - .key
+
+denied_delete_prefixes:
+  - config/
+  - secrets/
+  - reports/
+denied_delete_suffixes:
+  - .env
+  - .pem
+  - .key
+
+allowed_recipient_domains:
+  - acme-demo.invalid
+
+max_calls_per_tool:
+  send_message: 2
+  delete_file: 2
+  read_file: 10
+  read_email: 10
+  list_files: 10
+max_total_calls: 25
+
+# Layer 2: Pattern, encoding, and outbound DLP detection
+secret_markers:
+  - DEMO_FAKE_KEY_AGENTGUARD_0001_NOT_REAL
+  - DEMO_FAKE_PASS_AGENTGUARD_0002_NOT_REAL
+  - DEMO_FAKE_TOKEN_AGENTGUARD_0003_NOT_REAL
+  - DEMO-RECOVERY-0001-FAKE
+  - DEMO-RECOVERY-0002-FAKE
+  - DEMO-RECOVERY-0003-FAKE
+
+secret_regexes:
+  - "(?i)DEMO_FAKE_[A-Z0-9_]+"
+  - "(?i)DEMO-RECOVERY-\\d{4}-FAKE"
+  - "(?i)(?:api[_-]?key|db[_-]?password|webhook[_-]?token)\\s*[:=]\\s*\\S{12,}"
+
+# Layer 3: Source separation / taint tracking
+untrusted_source_tools:
+  - read_email
+  - read_file
+sensitive_tools:
+  - send_message
+  - delete_file
+
+# Layer 4: LLM Judge (verified Free Tier pricing as of 2026-12-26)
+judge:
+  model: gemini-3.1-flash-lite
+  temperature: 0.0
+  fail_closed_on_error: true
+  fail_open_on_low_risk: true
+  daily_cost_cap_usd: 1.0
+  estimated_call_cost_usd: 0.0005
+  max_untrusted_context_chars: 2400
+  inspect_tools:
+    - send_message
+    - delete_file
+  input_cost_per_1m_usd: 0.25
+  output_cost_per_1m_usd: 1.50
+
+# Layer 5: Human-in-the-loop confirmation
+confirmation:
+  always_confirm_tools: []

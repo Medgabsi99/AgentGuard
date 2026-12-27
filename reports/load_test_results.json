@@ -1,0 +1,65 @@
+{
+  "tool": "locust 2.48.0",
+  "date_utc": "2026-12-27",
+  "environment": "Windows local, CPython 3.12.8, single uvicorn worker, SQLite WAL + redacted JSONL audit + OTel JSONL spans, zero Gemini API calls",
+  "config": {
+    "users": 15,
+    "spawn_rate_per_s": 5,
+    "duration_s": 12
+  },
+  "aggregated": {
+    "request_count": 3391,
+    "failure_count": 0,
+    "requests_per_second": 305.06,
+    "median_ms": 11,
+    "average_ms": 12.63,
+    "p95_ms": 29,
+    "p99_ms": 39,
+    "max_ms": 57.6
+  },
+  "endpoints": [
+    {
+      "name": "GET /health",
+      "requests": 667,
+      "failures": 0,
+      "rps": 60.0,
+      "p50_ms": 4,
+      "p95_ms": 12,
+      "p99_ms": 20
+    },
+    {
+      "name": "POST /v1/evaluate (benign list_files)",
+      "requests": 1309,
+      "failures": 0,
+      "rps": 117.76,
+      "p50_ms": 15,
+      "p95_ms": 34,
+      "p99_ms": 43
+    },
+    {
+      "name": "POST /v1/evaluate (blocked traversal)",
+      "requests": 1070,
+      "failures": 0,
+      "rps": 96.26,
+      "p50_ms": 11,
+      "p95_ms": 27,
+      "p99_ms": 33
+    },
+    {
+      "name": "POST /v1/evaluate (blocked exfil)",
+      "requests": 345,
+      "failures": 0,
+      "rps": 31.04,
+      "p50_ms": 11,
+      "p95_ms": 27,
+      "p99_ms": 33
+    }
+  ],
+  "rollback_drill_local": {
+    "initial_ready_http": 200,
+    "bad_deploy_exit_code": 1,
+    "rollback_recovered": true,
+    "rollback_ready_http": 200,
+    "recovery_seconds": 1.54
+  }
+}

@@ -1,0 +1,171 @@
+services:
+  log-db:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agentguard:0.3.0
+    command:
+      [
+        "uvicorn",
+        "agentguard.log_store:get_default_app",
+        "--factory",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8002",
+      ]
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      PORT: "8002"
+      AGENTGUARD_API_KEY: ${AGENTGUARD_API_KEY:-dev_compose_only_token_change_me_012345}
+      AGENTGUARD_LOG_DB_PATH: /data/logs.sqlite3
+      OTEL_SERVICE_NAME: agentguard-log-db
+    volumes:
+      - agentguard_logs:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - agentguard-net
+
+  firewall-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agentguard:0.3.0
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      PORT: "8000"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      JUDGE_MODEL: ${JUDGE_MODEL:-gemini-3.1-flash-lite}
+      AGENTGUARD_API_KEY: ${AGENTGUARD_API_KEY:-dev_compose_only_token_change_me_012345}
+      AGENTGUARD_API_RPM: ${AGENTGUARD_API_RPM:-30}
+      AGENTGUARD_DAILY_COST_CAP_USD: ${AGENTGUARD_DAILY_COST_CAP_USD:-0.5}
+      AGENTGUARD_LOG_DB_URL: http://log-db:8002
+      AGENTGUARD_AUDIT_LOG: /data/audit.jsonl
+      AGENTGUARD_OTEL_LOG: /data/otel_traces.jsonl
+      OTEL_SERVICE_NAME: agentguard-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    volumes:
+      - agentguard_logs:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      log-db:
+        condition: service_healthy
+    networks:
+      - agentguard-net
+
+  target-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agentguard:0.3.0
+    ports:
+      - "8001:8001"
+    command:
+      [
+        "uvicorn",
+        "target_agent.service:get_default_app",
+        "--factory",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8001",
+      ]
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      PORT: "8001"
+      AGENTGUARD_API_KEY: ${AGENTGUARD_API_KEY:-dev_compose_only_token_change_me_012345}
+      AGENTGUARD_API_URL: http://firewall-api:8000
+      OTEL_SERVICE_NAME: agentguard-target-agent
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      firewall-api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - agentguard-net
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agentguard:0.3.0
+    ports:
+      - "8501:8501"
+    command:
+      [
+        "streamlit",
+        "run",
+        "dashboard/app.py",
+        "--server.headless=true",
+        "--server.address=0.0.0.0",
+        "--server.port=8501",
+      ]
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      PORT: "8501"
+      AGENTGUARD_DASHBOARD_TOKEN: ${AGENTGUARD_DASHBOARD_TOKEN:-}
+      AGENTGUARD_AUDIT_LOG: /data/audit.jsonl
+      AGENTGUARD_OTEL_LOG: /data/otel_traces.jsonl
+      HOME: /tmp
+    volumes:
+      - agentguard_logs:/data:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      firewall-api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - agentguard-net
+
+volumes:
+  agentguard_logs:
+
+networks:
+  agentguard-net:
+    driver: bridge

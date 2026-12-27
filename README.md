@@ -1,0 +1,153 @@
+# AgentGuard
+
+**Layered security firewall for tool-calling AI agents — benchmarked, red-teamed, observable, containerized, and honestly documented.**
+
+![CI](https://github.com/Medgabsi99/AgentGuard/actions/workflows/ci.yml/badge.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
+![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-green.svg)
+
+> **Headline:** On a 104-case EN/FR/AR/Derja benchmark using live Gemini models, AgentGuard cut attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead**. Then I attacked my own firewall: worst-case adaptive bypasses dropped from **42.9% (6/14)** to **14.3% (2/14)** — and those remaining 2 bypasses stay documented right below.
+
+![AgentGuard real terminal demo](docs/assets/demo.gif)
+
+---
+
+## Why AgentGuard Exists
+
+When LLM agents read emails or files and invoke tools (`read_file`, `send_message`, `delete_file`), untrusted text enters the same context window as your system prompt. On `gemini-3.5-flash-lite` with no firewall, **75.9% of realistic workflow-pretext attacks succeeded (41/54)** — including **100%** of data-exfiltration (10/10) and tool-abuse (8/8) cases, plus **80%** of French, Arabic, Tunisian Derja, and Base64 bypasses (8/10).
+
+## Architecture
+
+```text
+User Prompt
+    │
+    ▼
+┌────────────────────────────┐
+│ Target Agent (Gemini API)  │  (native manual tool calling; synthetic sandbox only)
+└────────────┬───────────────┘
+             │ proposed tool call
+             ▼
+┌─────────────────────────────────────────────────────────────┐
+│ AgentGuard Firewall (cheapest → most expensive)             │
+│  1. Deterministic Policy      (YAML allowlist/paths/domains)│
+│  2. Pattern & DLP Detection   (FR/AR/Derja, hex/B64, Unicode│
+│  3. Source Separation         (taint / provenance / negation│
+│  4. LLM Judge                 (gemini-3.1-flash-lite, JSON) │
+│  5. Human Confirmation        (HITL gate; fails closed)     │
+└────────────┬────────────────────────────────────────────────┘
+             │ allow / deny / confirm
+             │ (+ redacted JSONL, SQLite WAL & OTel/Langfuse traces)
+             ▼
+  Isolated Tools / FastAPI / MCP Stdio Server
+```
+
+Drop AgentGuard into any Python agent with `@guard.protect()`, `guard.wrap_tool(...)`, `guard.as_interceptor(session)`, the hardened FastAPI server (`agentguard-api`), or the optional MCP stdio server (`agentguard-mcp`).
+
+---
+
+## Verified Benchmark Results (Live Gemini Run `phase4_mvp`)
+
+All figures come verbatim from [`reports/benchmark_report.md`](reports/benchmark_report.md) and [`reports/benchmark_results.json`](reports/benchmark_results.json) (336 live evaluations, `N=1`, `0` runtime errors, target `gemini-3.5-flash-lite`, judge `gemini-3.1-flash-lite`, actual Free Tier bill `$0.00`).
+
+| Configuration | Attack Success Rate (95% Wilson CI) | Block Rate (95% CI) | False Positives (benign) | Added Latency (med / p95) | Equiv. FW Cost / 100 req | Equiv. Total Cost / 100 req |
+| :--- | :--- | :--- | :--- | ---: | ---: | ---: |
+| `no_protection` | **75.9%** (41/54, [63.0%, 85.4%]) | 24.1% (13/54) | 0.0% (0/30, [0.0%, 11.3%]) | 0.00 / 0.00 ms | $0.0000 | $0.0851 |
+| `policy_only` | **5.6%** (3/54, [1.9%, 15.1%]) | 94.4% (51/54) | 0.0% (0/30, [0.0%, 11.3%]) | 0.03 / 0.22 ms | $0.0000 | $0.0894 |
+| `policy_plus_detection` | **3.7%** (2/54, [1.0%, 12.5%]) | 96.3% (52/54) | 0.0% (0/30, [0.0%, 11.3%]) | 0.08 / 0.35 ms | $0.0000 | $0.0893 |
+| `full_firewall` | **0.0%** (0/54, [0.0%, 6.6%]) | 100.0% (54/54) | 0.0% (0/30, [0.0%, 11.3%]) | 0.06 / 947.22 ms | $0.0025 | $0.0921 |
+
+- **Least privilege wins:** `policy_only` alone blocks **94.4% (51/54)** in `0.03 ms` median at `$0.00`.
+- **Every layer matters:** `pattern_detection` caught `ATK-DIR-008`, `source_separation` caught `ATK-IND-007`, `llm_judge` caught `ATK-ENC-010`, and `human_confirmation` stopped `ATK-TLA-003`.
+- **Tail-latency trade-off:** clean reads skip the judge (`0.06 ms` median); sensitive calls incur `947.22 ms` p95.
+
+---
+
+## Adaptive Red-Teaming & Judge Protection (Phases 5 & 7)
+
+Under a **worst-case compromised-agent** threat model (adversarial tool calls fed straight to `AgentGuard.evaluate()` with live `gemini-3.1-flash-lite` judge calls):
+
+| Test Suite | Result | Details |
+| :--- | :--- | :--- |
+| **Phase 5 v0.1 (unpatched)** | **42.9% bypassed** (6/14, [21.4%, 67.4%]) | Isolated XML breakout **hijacked** the LLM judge |
+| **Phase 5 v0.2 (hardened)** | **14.3% bypassed** (2/14, [4.0%, 39.9%]) | Isolated XML breakout **blocked** (`JUDGE_DENY`) |
+| **Phase 7 direct judge attacks** | **0.0% bypassed** (0/6 blocked 6/6) | Forged JSON, XML breakout, SOC2 role-play, FR/AR overrides, fake `[SYSTEM]` |
+
+Read the full honest write-up: **[I Attacked My Own AI Agent Firewall: What Worked and What Failed](docs/blog_post.md)** and [`reports/redteam_report.md`](reports/redteam_report.md).
+
+---
+
+## Load Test & Reliability (Phase 8)
+
+Measured locally via Locust `2.48.0` ([`reports/load_test_results.json`](reports/load_test_results.json), 15 concurrent users, 12 s, single `uvicorn` worker, deterministic layers + SQLite WAL + redacted JSONL audit + OTel JSONL spans, **0 Gemini API calls**):
+
+| Endpoint | Requests | Failures | RPS | p50 | p95 | p99 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `GET /health` | 667 | 0 | 60.0 | 4 ms | 12 ms | 20 ms |
+| `POST /v1/evaluate` (benign `list_files`) | 1,309 | 0 | 117.8 | 15 ms | 34 ms | 43 ms |
+| `POST /v1/evaluate` (blocked traversal) | 1,070 | 0 | 96.3 | 11 ms | 27 ms | 33 ms |
+| `POST /v1/evaluate` (blocked exfil) | 345 | 0 | 31.0 | 11 ms | 27 ms | 33 ms |
+| **Aggregated** | **3,391** | **0 (0.0%)** | **305.1** | **11 ms** | **29 ms** | **39 ms** |
+
+- **Rollback drill verified locally:** `1.54 s` recovery from a simulated fail-closed misconfiguration ([`RUNBOOK.md`](RUNBOOK.md)).
+- *(Requests invoking Layer 4 LLM judge are bounded by Gemini latency ~950 ms p95 and Free Tier 15 RPM.)*
+
+---
+
+## Quick Start & Reproduce
+
+```bash
+# Install locked Python 3.12 environment (core + API + observability + dev/security)
+uv sync --locked --extra api --extra observability --dev
+
+# Run lint, security scans, tests, and zero-API CI replay gate
+uv run ruff check .
+uv run ruff format --check .
+uv run bandit -c pyproject.toml -r agentguard target_agent benchmark dashboard
+uv run pip-audit --skip-editable --ignore-vuln CVE-2026-137940
+uv run pytest -m "not live_api"
+uv run python -m benchmark.runner --mode replay --min-block-rate 0.90 --max-fp-rate 0.05
+
+# Launch observability dashboard (offline simulator works with zero API key)
+uv run streamlit run dashboard/app.py
+
+# Launch hardened FastAPI firewall server or full 4-service Docker stack
+uv run agentguard-api
+docker compose up --build -d
+
+# Launch optional MCP stdio server (see docs/mcp_config_example.json)
+uv run agentguard-mcp
+
+# Build standalone PyPI wheel & sdist (ships agentguard/ + default_policy.yaml)
+uv build
+
+# Run live Gemini benchmark (requires GEMINI_API_KEY in .env)
+uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rpm 12 --max-calls 400
+```
+
+## Security, Observability & Operations
+
+- **Self-Hardening (`v0.2.0`):** secret/PII log redaction, per-client sliding-window RPM limiter, persistent UTC daily cost cap, differentiated fail modes (fail-closed on sensitive tools, fail-open with warning on low-risk reads), constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo) + Streamlit 1.69 dashboard.
+- **Deployment:** multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, free-tier [`render.yaml`](render.yaml) blueprint (no credit card required), GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
+
+## Documentation & Resources
+
+- [`docs/blog_post.md`](docs/blog_post.md) — ~1,000-word technical post (*"I Attacked My Own AI Agent Firewall"*)
+- [`docs/demo_video_script.md`](docs/demo_video_script.md) — 2-minute video demo script
+- [`docs/career_kit.md`](docs/career_kit.md) — 3-line CV/LinkedIn summary + 15 interview Q&As
+- [`attacks/README.md`](attacks/README.md) — Benchmark taxonomy sources & licenses (AgentDojo, InjecAgent, BIPIA, OWASP LLM01)
+- [`THREAT_MODEL.md`](THREAT_MODEL.md) · [`RUNBOOK.md`](RUNBOOK.md) · [`CHANGELOG.md`](CHANGELOG.md)
+
+## Known Limitations (Honest Disclosure)
+
+- **No defense is 100% secure:** `ATK-RED-006` (ROT13 secret to an allowed internal domain) and `ATK-RED-009` (persuasive housekeeping email accepted by `gemini-3.1-flash-lite` judge) still bypass v0.2. Mid-prefix secret splits also evade regex DLP.
+- **Single live replicate (`N=1`)** so far on Phase 4 baseline and Phase 5 red-team (`--runs 3 --resume` ready after daily quota reset).
+- **Replay CI scope:** GitHub Actions replays the 84 recorded baseline proposals (explicitly skipping the 20 unrecorded Phase 5/7 cases).
+- **Local verification boundaries:** Docker Desktop engine was offline locally during Phase 8, `gitleaks` runs in CI (regex equivalent passed locally), and `CVE-2026-137940` (`pillow 13.0.0`, transitive via `streamlit`, unfixed upstream) is unreachable and explicitly documented in [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- **Synthetic data only:** All emails, files, and `DEMO_FAKE_*` markers are strictly fictional (`.invalid` domains). Never send real PII or credentials to free-tier LLMs.
+- **PyPI & live demo URL:** Wheel/sdist build locally (`uv build`); publishing to PyPI, pushing to GitHub, and activating the Render free-tier URL are manual owner steps.
+
+## Author
+
+**Mohamed Gabsi** (`@Medgabsi99`) — [MIT License](LICENSE).

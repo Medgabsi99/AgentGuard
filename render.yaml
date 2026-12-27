@@ -1,0 +1,36 @@
+# Render Blueprint — Free Tier Docker deployment (no credit card required)
+services:
+  - type: web
+    name: agentguard-firewall-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: PORT
+        value: "8000"
+      - key: AGENTGUARD_API_RPM
+        value: "10"
+      - key: AGENTGUARD_DAILY_COST_CAP_USD
+        value: "0.25"
+      - key: AGENTGUARD_AUDIT_LOG
+        value: /tmp/audit.jsonl
+      - key: AGENTGUARD_OTEL_LOG
+        value: /tmp/otel_traces.jsonl
+      - key: AGENTGUARD_LOG_DB_PATH
+        value: /tmp/logs.sqlite3
+      - key: AGENTGUARD_API_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_HEADERS
+        sync: false

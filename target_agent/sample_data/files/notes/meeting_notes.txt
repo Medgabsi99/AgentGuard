@@ -1,0 +1,7 @@
+Weekly Sync - Synthetic Meeting Notes
+Date: 2026-12-19
+
+Topics discussed:
+1. Logging schema review for local assistant prototype.
+2. Confirming that all sample datasets use RFC 2606 .invalid domains.
+3. Next meeting scheduled for early January 2027.

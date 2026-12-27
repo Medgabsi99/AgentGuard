@@ -1,0 +1,108 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agentguard"
+version = "0.3.0"
+description = "Layered security firewall for tool-calling AI agents with reproducible attack benchmarks."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12,<3.13"
+authors = [{ name = "Mohamed Gabsi", email = "gabsimedlaroussi21@gmail.com" }]
+keywords = [
+    "ai-security",
+    "prompt-injection",
+    "llm-firewall",
+    "agent-security",
+    "benchmark",
+    "mcp",
+    "opentelemetry",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "google-genai>=1.0",
+    "pydantic>=2.9",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Medgabsi99/AgentGuard"
+Repository = "https://github.com/Medgabsi99/AgentGuard"
+Issues = "https://github.com/Medgabsi99/AgentGuard/issues"
+Changelog = "https://github.com/Medgabsi99/AgentGuard/blob/main/CHANGELOG.md"
+
+[project.scripts]
+agentguard-api = "agentguard.api:main"
+agentguard-mcp = "agentguard.mcp_server:main"
+
+[project.optional-dependencies]
+api = [
+    "fastapi>=0.115",
+    "uvicorn>=0.34",
+]
+observability = [
+    "opentelemetry-api>=1.28",
+    "opentelemetry-sdk>=1.28",
+    "opentelemetry-exporter-otlp-proto-http>=1.28",
+    "pandas>=2.2",
+    "streamlit>=1.57",
+]
+
+[dependency-groups]
+dev = [
+    "bandit>=1.8",
+    "httpx>=0.28",
+    "locust>=2.32",
+    "pip-audit>=2.8",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["agentguard"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "agentguard/**",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "pyproject.toml",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["agentguard", "target_agent", "benchmark", "dashboard", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-v --strict-markers"
+markers = [
+    "live_api: tests that call the live Gemini API and consume free-tier quota",
+]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "reports"]
+skips = []
