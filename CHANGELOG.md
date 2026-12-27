@@ -3,6 +3,13 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-27
+
+### Fixed & Polished
+- **Docker `Duel` view fix (included in `v0.7.1` tag/GHCR image):** bundled `attacks/` YAML suite inside `Dockerfile` (`11166dc`) so the Streamlit `Duel` tab works identically in Docker Compose and local `uv` runs, plus explicit Compose E2E check in `scripts/e2e_compose_smoke.py`.
+- **UI polish (`dashboard/app.py`):** removed stray space before period in `Duel` unprotected summary when zero files are deleted.
+- **Docs alignment (`README.md`, `docs/career_kit.md`):** refreshed Phase 8 Docker offline note (both default and distributed Redis+Postgres stacks are verified live locally), updated Q&A count from `15` to `18`, aligned Q5/Q15 and summary with `v0.6.0`–`v0.7.0` results (`7.1%` adaptive bypass, `55/60` fuzzer, live Redis/Postgres), and published clean v0.7.0 dashboard screenshots & full-tour MP4 links.
+
 ## [0.7.0] - 2026-12-27
 
 ### Added (Automated Fuzzer, ROC Calibration, Duel UI, Tamper-Evident Audit Chain, Prometheus)

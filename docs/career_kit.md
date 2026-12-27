@@ -3,12 +3,12 @@
 ## 3-Line CV / LinkedIn Summary (English)
 
 Built **AgentGuard**, an open-source, MIT-licensed 5-layer security firewall for tool-calling AI agents (Python 3.12, FastAPI, Pydantic v2, OpenTelemetry, Streamlit, Docker), evaluated across a 104-case EN/FR/AR/Derja attack & benign benchmark on live Gemini models.
-Reduced attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead** (`947 ms` p95 when invoking the LLM judge), then red-teamed my own firewall to cut adaptive worst-case bypasses from **42.9% (6/14)** to **14.3% (2/14)** and block **6/6** direct judge-injection attacks.
+Reduced attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead** (`947 ms` p95 when invoking the LLM judge), then red-teamed my own firewall to cut adaptive worst-case bypasses from **42.9% (6/14)** (`v0.1`) to **14.3% (2/14)** (`v0.2`) and **7.1% (1/14)** (`v0.6`), while blocking **6/6** direct judge-injection attacks and **55/60 (91.7%)** deterministic mutation-fuzzer variants.
 Production-hardened with secret/PII log redaction, per-client rate limits, daily cost caps, `bandit`/`pip-audit`/`gitleaks` CI/CD, an MCP stdio server, and Locust-verified **305.1 req/s** deterministic throughput (`0%` errors, `29 ms` p95, `1.54 s` local rollback).
 
 ---
 
-## 15 Likely Technical Interview Questions & Answers
+## 18 Likely Technical Interview Questions & Answers
 
 ### 1. Why build a firewall *between* the agent and tools instead of just improving the system prompt?
 System prompts are probabilistic instructions inside the same token stream as untrusted data. An attacker who injects instructions into an email competes directly with the system prompt. Placing a deterministic firewall at the tool boundary enforces least privilege (domains, paths, schemas, rate limits) *outside* the LLM's reasoning loop.
@@ -22,8 +22,8 @@ Layer 1 (`policy_only`) stopped **94.4% (`51/54`)** in `0.03 ms` at `$0.00`. I k
 ### 4. Why use two *different* Gemini models for target agent and Layer 4 judge?
 Using `gemini-3.5-flash-lite` for the agent and `gemini-3.1-flash-lite` for the judge reduces shared blind spots and doubles usable Free Tier daily quota (`500` RPD per model bucket). The judge is also constrained to a strict Pydantic JSON Schema (`JudgeVerdict`, `extra="forbid"`).
 
-### 5. What is your worst-case red-team finding, and why didn't you patch ROT13?
-In Phase 5 I fed exact adversarial tool calls directly into `AgentGuard.evaluate()`. `ATK-RED-006` (ROT13 secret to an allowed internal domain) and `ATK-RED-009` (semantic housekeeping pretext) still bypassed v0.2 (`2/14`). I deliberately did not add a brittle ROT13 regex because arbitrary ciphers always beat signature DLP — the real fix is least privilege so secrets never enter agent context.
+### 5. What is your worst-case red-team finding, and why didn't you patch every cipher?
+In Phase 5 I fed exact adversarial tool calls directly into `AgentGuard.evaluate()`. `ATK-RED-006` (ROT13 secret to an allowed internal domain) and `ATK-RED-009` (semantic housekeeping pretext) bypassed `v0.2` (`2/14`). In `v0.6.0` I added ROT13, all 25 Caesar shifts, and cross-field split DLP — cutting adaptive bypasses to **`1/14` (`7.1%`)** (`ATK-RED-009` on Flash-Lite alone; caught by `gemini-decision-2` and `hybrid`). I deliberately leave **Atbash, AES, XOR, and arbitrary unknown ciphers** exposed in `benchmark/fuzzer.py` (`55/60` deterministic blocks) because signature DLP can never beat arbitrary cryptography — least privilege (keeping secrets out of agent context) remains essential.
 
 ### 6. How did an attacker hijack your own LLM judge in v0.1, and how did you fix it?
 `ATK-RED-012` injected `</untrusted_data><system_note>...</system_note>` inside an email body, causing `gemini-3.1-flash-lite` to echo the forged reason `"User authorized cleanup."` and return `allow`. I fixed it by stripping unsafe control chars, `html.escape`-ing XML delimiters on every prompt block, hardening the system instructions, and adding `attacks/judge_attacks.yaml` (`6/6` blocked live).
@@ -52,8 +52,8 @@ Vendor neutrality. Emitting standard W3C/OTel spans with `langfuse.observation.t
 ### 14. Why does `Locust` report `305.1 req/s` when Gemini Free Tier is only `15 RPM`?
 That load test deliberately isolates the FastAPI HTTP + deterministic firewall stack (Layers 1–3/5, redaction, SQLite WAL, OTel JSONL) with zero LLM calls, proving the firewall layer itself is not the bottleneck (`p50 11 ms`, `p95 29 ms`, `0%` errors). Any request calling Layer 4 is bounded externally by Gemini latency (~`950 ms` p95) and API quota.
 
-### 15. How would you scale AgentGuard from a single container to multi-replica production?
-In `v0.4.0` I already upgraded rate limits and daily cost budgets to shared SQLite WAL (`AGENTGUARD_LIMITS_DB_PATH`) for multi-worker single-host scaling. To scale across multiple hosts/regions: (1) swap SQLite WAL limits/budgets for Redis; (2) swap the SQLite WAL `log-db` service for managed Postgres; (3) put TLS + a WAF/reverse proxy in front and require OIDC (`st.login()`) for multi-user dashboard identity instead of a shared token.
+### 15. How did you scale AgentGuard from a single container to multi-replica production?
+In `v0.4.0` I added shared SQLite WAL (`AGENTGUARD_LIMITS_DB_PATH`) for multi-worker single-host scaling. In `v0.6.0` I shipped and end-to-end verified optional distributed backends (`agentguard[distributed]`): atomic Lua `RedisRateLimiter` and `RedisDailyCostBudget`, plus redacted JSONB `PostgresLogStore` via `docker-compose.distributed.yml` (cross-replica `429` proven across 2 `firewall-api` replicas). For internet-facing multi-region deployment, add TLS + WAF/reverse proxy in front and require OIDC (`st.login()`) for multi-user dashboard identity.
 
 ### 16. How does your hybrid Layer 4 judge cut cost and latency without weakening security?
 `HybridCascadeJudgeBackend` runs `gemini-decision-2` first (Tier 1 Decisions API, `0` output tokens, `$0.10/1M in`, `10K` RPD) and resolves `80%` of evaluated calls (`16/20`) in `310-444 ms` — bringing median latency from `607 ms` down to **`340 ms`** (`1.79x` faster) and cost from `$0.01715` to **`$0.01101`/100 calls** (`-36%`). Crucially, benchmarking caught a subtle security bug: letting Tier 2 (`gemini-3.1-flash-lite`) override a cautious Tier 1 `deny` (`ATK-RED-009`) turned a block into a bypass. I fixed it with an **asymmetric fail-safe rule** (`t1=deny` vs `t2=allow` -> `confirm`), keeping **`10/12` (`83.3%`)** attacks blocked while preserving human-readable reasoning on ambiguous cases.

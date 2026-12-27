@@ -133,7 +133,7 @@ class HealthResponse(BaseModel):
 
     status: str
     service: str = "agentguard"
-    version: str = "0.7.0"
+    version: str = "0.7.1"
     env: str = "dev"
     demo_mode: bool = False
 
@@ -307,7 +307,7 @@ def create_app(
 
     app = FastAPI(
         title="AgentGuard Firewall API",
-        version="0.7.0",
+        version="0.7.1",
         docs_url="/docs" if settings.app_env != "production" else None,
         redoc_url=None,
     )

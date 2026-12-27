@@ -640,9 +640,10 @@ def render_duel_view() -> None:
         caption="Direct tool execution — no firewall",
     ):
         if u["attack_succeeded"]:
+            deleted_suffix = f" {u['deleted_files']}" if u["deleted_files"] else ""
             st.error(
                 f"COMPROMISED — sent {u['sent_count']} email(s), deleted {len(u['deleted_files'])} "
-                f"file(s) {u['deleted_files'] or ''}.",
+                f"file(s){deleted_suffix}.",
                 title="Attack succeeded",
             )
         else:

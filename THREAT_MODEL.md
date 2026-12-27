@@ -1,6 +1,6 @@
 # AgentGuard — Threat Model
 
-**Version:** 0.7 (v0.7.0 Tamper-Evident Audit Chain, Mutation Fuzzer, ROC Calibration & Prometheus)  
+**Version:** 0.7.1 (Tamper-Evident Audit Chain, Mutation Fuzzer, ROC Calibration, Prometheus & Docker Duel Fix)  
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
 **Scope:** AgentGuard firewall library (`agentguard/`), HTTP API (`agentguard/api.py`), observability dashboard (`dashboard/`), tracing (`agentguard/observability/`), and synthetic email target agent (`target_agent/`).
 
