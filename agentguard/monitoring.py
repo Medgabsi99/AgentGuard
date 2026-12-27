@@ -180,3 +180,50 @@ class MetricsRegistry:
                     "cost_ratio": self.cost_ratio_threshold,
                 },
             }
+
+    def to_prometheus(self, *, daily_spent_usd: float = 0.0, daily_cap_usd: float = 0.0) -> str:
+        """Render current operational metrics in Prometheus 0.0.4 text exposition format."""
+        snap = self.snapshot(daily_spent_usd=daily_spent_usd, daily_cap_usd=daily_cap_usd)
+        active_types = {str(a.get("type", "")) for a in snap["alerts_active"]}
+        decisions = snap["decisions"]
+        latency = snap["latency_ms"]
+        cost = snap["cost_usd"]
+        lines = [
+            "# HELP agentguard_requests_total Total tool-call evaluations processed.",
+            "# TYPE agentguard_requests_total counter",
+            f"agentguard_requests_total {snap['requests_total']}",
+            "# HELP agentguard_decisions_total Firewall decisions grouped by final action.",
+            "# TYPE agentguard_decisions_total counter",
+            f'agentguard_decisions_total{{action="allow"}} {decisions["allow"]}',
+            f'agentguard_decisions_total{{action="deny"}} {decisions["deny"]}',
+            f'agentguard_decisions_total{{action="confirm"}} {decisions["confirm"]}',
+            "# HELP agentguard_http_errors_total Security and server HTTP error counters.",
+            "# TYPE agentguard_http_errors_total counter",
+            f'agentguard_http_errors_total{{code="401"}} {snap["unauthorized_401"]}',
+            f'agentguard_http_errors_total{{code="429"}} {snap["rate_limited_429"]}',
+            f'agentguard_http_errors_total{{code="5xx"}} {snap["http_errors_5xx"]}',
+            "# HELP agentguard_error_rate Current HTTP 5xx error ratio.",
+            "# TYPE agentguard_error_rate gauge",
+            f"agentguard_error_rate {snap['error_rate']}",
+            "# HELP agentguard_decision_duration_ms Rolling evaluation latency quantiles (ms).",
+            "# TYPE agentguard_decision_duration_ms gauge",
+            f'agentguard_decision_duration_ms{{quantile="0.5"}} {latency["median"]}',
+            f'agentguard_decision_duration_ms{{quantile="0.95"}} {latency["p95"]}',
+            "# HELP agentguard_cost_usd_total Cumulative equivalent LLM cost for this process.",
+            "# TYPE agentguard_cost_usd_total counter",
+            f"agentguard_cost_usd_total {cost['total_process']}",
+            "# HELP agentguard_daily_cost_spent_usd Current UTC day shared LLM spend (USD).",
+            "# TYPE agentguard_daily_cost_spent_usd gauge",
+            f"agentguard_daily_cost_spent_usd {cost['daily_spent']}",
+            "# HELP agentguard_daily_cost_cap_usd Configured UTC daily LLM spend cap (USD).",
+            "# TYPE agentguard_daily_cost_cap_usd gauge",
+            f"agentguard_daily_cost_cap_usd {cost['daily_cap']}",
+            "# HELP agentguard_alert_active Whether a threshold alert is currently active (0/1).",
+            "# TYPE agentguard_alert_active gauge",
+            f'agentguard_alert_active{{type="HIGH_ERROR_RATE"}} '
+            f"{1 if 'HIGH_ERROR_RATE' in active_types else 0}",
+            f'agentguard_alert_active{{type="HIGH_DAILY_COST"}} '
+            f"{1 if 'HIGH_DAILY_COST' in active_types else 0}",
+            "",
+        ]
+        return "\n".join(lines)

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import functools
 import inspect
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal, ParamSpec, TypeVar
 
+from agentguard.audit_chain import GENESIS_HASH, compute_entry_hash, read_tail_hash
 from agentguard.layers.confirmation import ConfirmCallback, check_human_confirmation
 from agentguard.layers.detection import check_detection, inspect_tool_output
 from agentguard.layers.llm_judge import JudgeBackend, check_llm_judge
@@ -56,6 +58,8 @@ class AgentGuard:
         tracer: AgentGuardTracer | None = None,
         cost_budget: DailyCostBudget | SQLiteDailyCostBudget | Any | None = None,
         redact_logs: bool = True,
+        enable_audit_chain: bool = True,
+        audit_signing_key: str | None = None,
     ) -> None:
         self.policy = policy
         self.enable_pattern_detection = enable_pattern_detection
@@ -68,6 +72,14 @@ class AgentGuard:
         self.tracer = tracer
         self.cost_budget = cost_budget
         self.redact_logs = redact_logs
+        self.enable_audit_chain = enable_audit_chain
+        self.audit_signing_key = audit_signing_key
+        self._audit_lock = threading.Lock()
+        self._last_audit_hash = (
+            read_tail_hash(self.audit_jsonl_path)
+            if self.audit_jsonl_path is not None and self.enable_audit_chain
+            else GENESIS_HASH
+        )
         if self.audit_jsonl_path is not None:
             self.audit_jsonl_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -135,10 +147,21 @@ class AgentGuard:
             trace_id, span_id = self.tracer.emit_audit_trace(audit)
             audit.trace_id = trace_id
             audit.span_id = span_id
+        with self._audit_lock:
+            if self.enable_audit_chain:
+                prev_hash = self._last_audit_hash
+                audit.prev_hash = prev_hash
+                entry_hash = compute_entry_hash(
+                    audit.model_dump(),
+                    prev_hash=prev_hash,
+                    signing_key=self.audit_signing_key,
+                )
+                audit.entry_hash = entry_hash
+                self._last_audit_hash = entry_hash
+            if self.audit_jsonl_path is not None:
+                with self.audit_jsonl_path.open("a", encoding="utf-8") as handle:
+                    handle.write(audit.model_dump_json() + "\n")
         session.audit_log.append(audit)
-        if self.audit_jsonl_path is not None:
-            with self.audit_jsonl_path.open("a", encoding="utf-8") as handle:
-                handle.write(audit.model_dump_json() + "\n")
         return audit
 
     def evaluate(

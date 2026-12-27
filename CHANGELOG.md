@@ -3,6 +3,15 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-27
+
+### Added (Automated Fuzzer, ROC Calibration, Duel UI, Tamper-Evident Audit Chain, Prometheus)
+- **Automated mutation fuzzer & SVG heatmap (`benchmark/fuzzer.py`, `docs/assets/fuzzer_heatmap.svg`):** tests 8 real EN/FR/AR/Derja/secret/canary seeds across 20 atomic & composed mutation operators (double/triple URL, backslash, Cyrillic homoglyph, ZWSP, whitespace, hyphen, reversed, hex, Base64/URL-safe Base64, ROT13, ZWSP+ROT13, Caesar-5, cross-field split, ZWSP+split, Atbash). Blocks **`55/60` (`91.7%`)** deterministically (`pattern_detection: 45`, `policy: 10`) and honestly exposes `5` gaps (Atbash substitution cipher + ROT13-encoded Latin prompts).
+- **Gemini Decision 2 ROC & threshold calibration (`benchmark/roc_calibration.py`, `docs/assets/roc_curve.svg`):** evaluates `70` real cases (`40` attacks + `30` recorded benigns, `53,038` input tokens, `0` output tokens, **`$0.00530`** equiv. cost). Compares `injection_p`, `1 - p_allow`, and `max(inj_p, 1 - p_allow)`, reporting exact trapezoidal AUC, Youden's J optimal thresholds, and honest separation-margin caveats (`injection_p` flags only `27.5%` at `t=0.70`, while `1 - p_allow` shows a `~4x` safety margin with `35/40` attacks `>= 0.70`).
+- **Tamper-evident audit log hash chain (`agentguard/audit_chain.py`, CLI `agentguard-verify-audit`):** every `AuditEntry` chains `prev_hash` + `entry_hash` via `SHA-256` (or `HMAC-SHA256` with `AGENTGUARD_AUDIT_SIGNING_KEY`), preserving continuity across restarts via `read_tail_hash(...)`. Detects field tampering, line deletion, reordering, and wrong keys with exact line numbers.
+- **Native Prometheus exposition (`GET /metrics/prom`):** authenticated `text/plain; version=0.0.4` metrics (`agentguard_requests_total`, `agentguard_decisions_total`, `agentguard_http_errors_total`, `agentguard_decision_duration_ms`, `agentguard_cost_usd_total`, `agentguard_daily_cost_*`, `agentguard_alert_active`).
+- **Streamlit Duel Avant / Après view (`dashboard/app.py`, `dashboard/data.py`):** replays real recorded Gemini attacks side-by-side (compromised unprotected agent vs blocked AgentGuard interception with exact layer, rule ID, latency), displays live hash-chain integrity banner in Live feed, and embeds the Fuzzer heatmap + interactive ECharts ROC curve in Benchmarks.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added (Distributed Redis/Postgres Backends, ROT13/Caesar/Split DLP)

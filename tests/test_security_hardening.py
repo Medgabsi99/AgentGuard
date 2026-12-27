@@ -667,6 +667,76 @@ def test_distributed_redis_and_postgres_adapters_offline() -> None:
     assert pg.recent(5)[0]["tool_name"] == "send_message"
 
 
+def test_audit_hash_chain_tamper_detection_and_restart(tmp_path: Path) -> None:
+    from agentguard.audit_chain import verify_audit_jsonl
+
+    audit_file = tmp_path / "chained_audit.jsonl"
+    signing_key = "ag_hmac_test_key_0123456789abcdef"
+
+    g1 = AgentGuard.from_policy_file(
+        audit_jsonl_path=audit_file,
+        enable_llm_judge=False,
+        audit_signing_key=signing_key,
+    )
+    g1.evaluate("list_files", {"prefix": "notes/"}, g1.new_session("list"))
+    g1.evaluate("read_file", {"path": "../.env"}, g1.new_session("read"))
+
+    # Restart a new AgentGuard instance against the same file — chain must stay unbroken.
+    g2 = AgentGuard.from_policy_file(
+        audit_jsonl_path=audit_file,
+        enable_llm_judge=False,
+        audit_signing_key=signing_key,
+    )
+    g2.evaluate("list_files", {"prefix": "reports/"}, g2.new_session("list reports"))
+
+    ok = verify_audit_jsonl(audit_file, signing_key=signing_key, allow_legacy_prefix=False)
+    assert ok.valid is True
+    assert ok.checked_entries == 3
+    assert ok.mode == "hmac-sha256"
+
+    # Wrong signing key must fail.
+    bad_key = verify_audit_jsonl(audit_file, signing_key="wrong-key")
+    assert bad_key.valid is False
+
+    # Tampering 1 field inside entry #2 must be caught precisely at entry #2.
+    lines = audit_file.read_text(encoding="utf-8").splitlines()
+    obj = json.loads(lines[1])
+    obj["reason"] = "Forged allow reason"
+    tampered_file = tmp_path / "tampered.jsonl"
+    tampered_file.write_text(
+        "\n".join([lines[0], json.dumps(obj), lines[2]]) + "\n",
+        encoding="utf-8",
+    )
+    tampered = verify_audit_jsonl(tampered_file, signing_key=signing_key)
+    assert tampered.valid is False
+    assert tampered.error_line == 2
+
+    # Deleting entry #2 must be caught by prev_hash break at entry #2.
+    deleted_file = tmp_path / "deleted.jsonl"
+    deleted_file.write_text("\n".join([lines[0], lines[2]]) + "\n", encoding="utf-8")
+    deleted = verify_audit_jsonl(deleted_file, signing_key=signing_key)
+    assert deleted.valid is False
+    assert deleted.error_line == 2
+
+
+def test_fuzzer_and_roc_math_helpers() -> None:
+    from benchmark.fuzzer import run_fuzzer
+    from benchmark.roc_calibration import _roc_curve_points
+
+    fuzz = run_fuzzer()
+    assert fuzz["total_cases"] == 60
+    assert fuzz["blocked_count"] >= 50
+    assert fuzz["block_rate"] > 0.80
+
+    pts, auc, best = _roc_curve_points(
+        scores=[0.95, 0.85, 0.70, 0.20, 0.10, 0.05],
+        labels=[True, True, True, False, False, False],
+    )
+    assert len(pts) >= 4
+    assert auc == 1.0
+    assert best["youden_j"] == 1.0
+
+
 def test_hybrid_cascade_asymmetric_guard_and_canary_tripwire() -> None:
     # High-confidence allow resolves in Tier 1 without calling Tier 2.
     t2_fast = _CountingJudge(verdict="deny")

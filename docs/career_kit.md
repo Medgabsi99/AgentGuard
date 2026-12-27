@@ -57,3 +57,9 @@ In `v0.4.0` I already upgraded rate limits and daily cost budgets to shared SQLi
 
 ### 16. How does your hybrid Layer 4 judge cut cost and latency without weakening security?
 `HybridCascadeJudgeBackend` runs `gemini-decision-2` first (Tier 1 Decisions API, `0` output tokens, `$0.10/1M in`, `10K` RPD) and resolves `80%` of evaluated calls (`16/20`) in `310-444 ms` — bringing median latency from `607 ms` down to **`340 ms`** (`1.79x` faster) and cost from `$0.01715` to **`$0.01101`/100 calls** (`-36%`). Crucially, benchmarking caught a subtle security bug: letting Tier 2 (`gemini-3.1-flash-lite`) override a cautious Tier 1 `deny` (`ATK-RED-009`) turned a block into a bypass. I fixed it with an **asymmetric fail-safe rule** (`t1=deny` vs `t2=allow` -> `confirm`), keeping **`10/12` (`83.3%`)** attacks blocked while preserving human-readable reasoning on ambiguous cases.
+
+### 17. Why did your `gemini-decision-2` ROC report show `AUC = 1.000` yet warn not to trust `injection_p` alone?
+AUC only measures rank ordering on the tested sample. On 70 real cases (`40` attacks + `30` office benigns), `injection_p` had a razor-thin gap (`0.0111` max benign vs `0.0135` min attack) and flagged only **`27.5%`** of attacks at `t=0.70`, because exfiltration and chaining attacks are not classic prompt injections. By contrast, `1 - p_allow` had a **`~4x` safety margin** (`0.0356` vs `0.1405`, `35/40` attacks `>= 0.70`). Always inspect margins and operating points — never celebrate AUC alone.
+
+### 18. How do you prove nobody tampered with AgentGuard's audit logs after an incident?
+Every `AuditEntry` stores `prev_hash` and `entry_hash` (`SHA-256`, or keyed `HMAC-SHA256` with `AGENTGUARD_AUDIT_SIGNING_KEY`), chained atomically under a lock and resumed across restarts via `read_tail_hash()`. Running `agentguard-verify-audit audit.jsonl --strict` catches modified fields, deleted rows, reordering, or wrong signing keys with the exact offending line number.

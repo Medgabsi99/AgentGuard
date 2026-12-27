@@ -1,6 +1,6 @@
 # AgentGuard — Operations Runbook
 
-**Version:** 0.6.0  
+**Version:** 0.7.0  
 **Owner:** Mohamed Gabsi (`@Medgabsi99`)  
 **Audience:** Any engineer operating, updating, monitoring, or troubleshooting AgentGuard.
 
@@ -82,7 +82,8 @@ docker compose down -v
 
 - **Liveness:** `GET /health` (unauthenticated, returns `status`, `service`, `version`, `env`, `demo_mode`).
 - **Readiness:** `GET /ready` (verifies policy YAML loaded, auth present in production, and demo notice).
-- **Metrics:** `GET /metrics` (requires `X-API-Key`):
+- **Metrics:** `GET /metrics` (JSON) and `GET /metrics/prom` (Prometheus `0.0.4` text format), both requiring `X-API-Key`:
+- **Audit integrity verification:** run `uv run agentguard-verify-audit reports/runs/audit.jsonl` (supports `--strict` and `AGENTGUARD_AUDIT_SIGNING_KEY` for HMAC-SHA256).
   - `requests_total`, `decisions.{allow,deny,confirm}`
   - `http_errors_5xx`, `rate_limited_429`, `unauthorized_401`, `error_rate`
   - `latency_ms.{median,p95}` (rolling 1,000-request window)

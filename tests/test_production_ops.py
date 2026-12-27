@@ -145,6 +145,12 @@ def test_api_ready_metrics_and_target_agent_service(tmp_path: Path) -> None:
     metrics = fw_client.get("/metrics", headers={"X-API-Key": token})
     assert metrics.status_code == 200
     assert metrics.json()["decisions"]["deny"] == 1
+    assert fw_client.get("/metrics/prom").status_code == 401
+    prom = fw_client.get("/metrics/prom", headers={"X-API-Key": token})
+    assert prom.status_code == 200
+    assert "text/plain" in prom.headers["content-type"]
+    assert 'agentguard_decisions_total{action="deny"} 1' in prom.text
+    assert "agentguard_decision_duration_ms" in prom.text
     fw_app.state.local_store.close()
 
     # Target service health check and fail-closed behavior without API URL

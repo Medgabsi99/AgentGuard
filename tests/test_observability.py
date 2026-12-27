@@ -157,6 +157,13 @@ def test_streamlit_dashboard_app_test_interactions(tmp_path: Path) -> None:
     assert at.selectbox(key="selected_trace_id").options
     assert len(at.dataframe[0].value) >= 2
 
+    # Switch to Duel view and replay a real recorded attack side-by-side.
+    at.segmented_control(key="active_view").set_value(":material/compare_arrows: Duel").run()
+    assert not at.exception
+    assert at.error  # Unprotected agent compromised banner
+    assert at.success  # Protected agent neutralized banner
+    assert len(at.dataframe) >= 2
+
     # Switch to Playground view and evaluate a preset through real deterministic layers.
     at.segmented_control(key="active_view").set_value(":material/science: Playground").run()
     assert not at.exception

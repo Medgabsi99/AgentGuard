@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentguard"
-version = "0.6.0"
+version = "0.7.0"
 description = "Layered security firewall for tool-calling AI agents with reproducible attack benchmarks."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -44,6 +44,7 @@ Changelog = "https://github.com/Medgabsi99/AgentGuard/blob/main/CHANGELOG.md"
 [project.scripts]
 agentguard-api = "agentguard.api:main"
 agentguard-mcp = "agentguard.mcp_server:main"
+agentguard-verify-audit = "agentguard.audit_chain:main"
 
 [project.optional-dependencies]
 api = [

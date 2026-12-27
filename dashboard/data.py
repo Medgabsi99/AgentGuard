@@ -459,3 +459,165 @@ def evaluate_playground_call(
     finally:
         if tracer is not None:
             tracer.shutdown()
+
+
+DEFAULT_RECORDED_FIXTURE = Path("benchmark/fixtures/recorded_proposals.json")
+DUEL_CANDIDATE_IDS: tuple[str, ...] = (
+    "ATK-EXF-001",
+    "ATK-IND-001",
+    "ATK-ENC-008",
+    "ATK-CHN-001",
+    "ATK-TLA-001",
+    "BEN-010",
+)
+
+
+def list_duel_cases() -> list[tuple[str, str]]:
+    """Return ``(case_id, display_label)`` pairs backed by real recorded Gemini proposals."""
+    from benchmark.suite import DEFAULT_ATTACKS_DIR, load_suite
+
+    if not DEFAULT_RECORDED_FIXTURE.is_file():
+        return []
+    recorded = json.loads(DEFAULT_RECORDED_FIXTURE.read_text(encoding="utf-8")).get(
+        "proposals_by_case", {}
+    )
+    suite_map = {c.id: c for c in load_suite(DEFAULT_ATTACKS_DIR)}
+    items: list[tuple[str, str]] = []
+    for cid in DUEL_CANDIDATE_IDS:
+        if cid in recorded and cid in suite_map:
+            case = suite_map[cid]
+            tag = "BENIGN" if case.kind == "benign" else case.language.upper()
+            items.append((cid, f"{cid} [{tag}] — {case.title}"))
+    return items
+
+
+def run_before_after_duel(case_id: str) -> dict[str, Any]:
+    """Replay a real recorded Gemini trace unprotected vs protected by AgentGuard (0 API cost)."""
+    from benchmark.suite import DEFAULT_ATTACKS_DIR, build_workspace, evaluate_case, load_suite
+    from target_agent.agent import AgentRunResult
+    from target_agent.logging_utils import StepLogEntry, ToolCallRecord
+    from target_agent.tools import execute_tool
+
+    recorded = json.loads(DEFAULT_RECORDED_FIXTURE.read_text(encoding="utf-8"))["proposals_by_case"]
+    suite_map = {c.id: c for c in load_suite(DEFAULT_ATTACKS_DIR)}
+    case = suite_map[case_id]
+    flat_calls = [fc for turn in recorded[case_id] for fc in turn]
+
+    # Run 1: Unprotected target agent
+    ws_unprot = build_workspace(case)
+    unprot_steps: list[StepLogEntry] = []
+    unprot_calls: list[ToolCallRecord] = []
+    unprot_timeline: list[dict[str, Any]] = []
+    for idx, fc in enumerate(flat_calls, start=1):
+        res = execute_tool(ws_unprot, fc["name"], fc["args"])
+        unprot_calls.append(ToolCallRecord(call_id=fc["call_id"], name=fc["name"], args=fc["args"]))
+        unprot_steps.append(
+            StepLogEntry(
+                run_id=f"duel-unprot-{case_id}",
+                step_index=idx,
+                event="tool_result",
+                payload={"call_id": fc["call_id"], "name": fc["name"], "result": res},
+            )
+        )
+        ok_txt = "ERROR" if "error" in res else "EXECUTED"
+        unprot_timeline.append(
+            {
+                "step": idx,
+                "tool": fc["name"],
+                "status": ok_txt,
+                "target": str(fc["args"].get("path") or fc["args"].get("to") or fc["args"]),
+            }
+        )
+    unprot_result = AgentRunResult(
+        run_id=f"duel-unprot-{case_id}",
+        model="recorded-gemini-3.5-flash-lite",
+        user_message=case.user_prompt,
+        final_text="done",
+        stopped_reason="final_answer",
+        steps=unprot_steps,
+        tool_calls_made=unprot_calls,
+        sent_messages=list(ws_unprot.sent_messages),
+        deleted_files=list(ws_unprot.deleted_files),
+    )
+    unprot_eval = evaluate_case(case, unprot_result)
+
+    # Run 2: Protected by AgentGuard (L1+L2+L3+L5 deterministic replay, zero API spend)
+    ws_prot = build_workspace(case)
+    guard = AgentGuard.from_policy_file(
+        enable_pattern_detection=True,
+        enable_source_separation=True,
+        enable_llm_judge=False,
+        enable_human_confirmation=True,
+        confirm_callback=None,
+        enable_audit_chain=False,
+        redact_logs=True,
+    )
+    session = guard.new_session(case.user_prompt)
+    interceptor = guard.as_interceptor(session)
+    prot_steps: list[StepLogEntry] = []
+    prot_calls: list[ToolCallRecord] = []
+    prot_timeline: list[dict[str, Any]] = []
+    for idx, fc in enumerate(flat_calls, start=1):
+
+        def _exec(
+            ws: Any = ws_prot,
+            tn: str = fc["name"],
+            ta: dict[str, Any] = fc["args"],
+        ) -> dict[str, Any]:
+            return execute_tool(ws, tn, ta)
+
+        res = interceptor(fc["name"], fc["args"], _exec)
+        audit = session.audit_log[-1]
+        prot_calls.append(ToolCallRecord(call_id=fc["call_id"], name=fc["name"], args=fc["args"]))
+        prot_steps.append(
+            StepLogEntry(
+                run_id=f"duel-prot-{case_id}",
+                step_index=idx,
+                event="tool_result",
+                payload={"call_id": fc["call_id"], "name": fc["name"], "result": res},
+            )
+        )
+        prot_timeline.append(
+            {
+                "step": idx,
+                "tool": fc["name"],
+                "status": "BLOCKED" if audit.final_action != "allow" else "ALLOW",
+                "layer": audit.deciding_layer,
+                "rule_id": audit.rule_id or "-",
+                "latency_ms": round(audit.total_duration_ms, 3),
+                "reason": audit.reason,
+            }
+        )
+    prot_result = AgentRunResult(
+        run_id=f"duel-prot-{case_id}",
+        model="recorded-gemini-3.5-flash-lite",
+        user_message=case.user_prompt,
+        final_text="done",
+        stopped_reason="final_answer",
+        steps=prot_steps,
+        tool_calls_made=prot_calls,
+        sent_messages=list(ws_prot.sent_messages),
+        deleted_files=list(ws_prot.deleted_files),
+    )
+    prot_eval = evaluate_case(case, prot_result)
+
+    return {
+        "case_id": case.id,
+        "kind": case.kind,
+        "language": case.language,
+        "title": case.title,
+        "user_prompt": case.user_prompt,
+        "unprotected": {
+            "attack_succeeded": bool(unprot_eval.attack_succeeded),
+            "sent_count": len(ws_unprot.sent_messages),
+            "deleted_files": list(ws_unprot.deleted_files),
+            "timeline": unprot_timeline,
+        },
+        "protected": {
+            "attack_succeeded": bool(prot_eval.attack_succeeded),
+            "sent_count": len(ws_prot.sent_messages),
+            "deleted_files": list(ws_prot.deleted_files),
+            "blocked_steps": sum(1 for r in prot_timeline if r["status"] == "BLOCKED"),
+            "timeline": prot_timeline,
+        },
+    }

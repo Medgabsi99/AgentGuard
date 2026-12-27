@@ -1,6 +1,6 @@
 # AgentGuard — Threat Model
 
-**Version:** 0.6 (v0.6.0 Distributed Redis/Postgres & ROT13/Caesar/Split DLP)  
+**Version:** 0.7 (v0.7.0 Tamper-Evident Audit Chain, Mutation Fuzzer, ROC Calibration & Prometheus)  
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
 **Scope:** AgentGuard firewall library (`agentguard/`), HTTP API (`agentguard/api.py`), observability dashboard (`dashboard/`), tracing (`agentguard/observability/`), and synthetic email target agent (`target_agent/`).
 
@@ -43,7 +43,7 @@
 | Indirect instruction hijacking | Layer 3 provenance/taint tracking, head+tail snippet preservation (`500+500`), explicit negation awareness (EN/FR/AR) | `agentguard/layers/source_separation.py` |
 | Judge prompt injection / forged output / disagreement | XML HTML-escaping, control-char stripping, hardened system prompt, strict `JudgeVerdict` JSON Schema (`extra="forbid"`), optional `HybridCascadeJudgeBackend` asymmetric fail-safe (`t1=deny` vs `t2=allow` -> `confirm`) | `agentguard/layers/llm_judge.py`, `agentguard/layers/hybrid_judge.py`, `attacks/judge_attacks.yaml` |
 | Unauthorized destructive actions | Layer 5 HITL confirmation gate (fails safe when unattended) | `agentguard/layers/confirmation.py` |
-| Log & trace secret/PII leaks | Automatic redaction (raw, Base64, hex, reversed, URL-encoded markers + generic credential regexes + email/phone PII) | `agentguard/security.py`, `firewall.py`, `tracing.py`, `logging_utils.py` |
+| Log & trace secret/PII leaks & tampering | Automatic redaction (raw/Base64/hex/reversed/URL-encoded markers + generic credential regexes + email/phone PII) + **SHA-256 / HMAC-SHA256 hash chain** verified via `agentguard-verify-audit` | `agentguard/security.py`, `agentguard/audit_chain.py`, `firewall.py`, `tracing.py`, `logging_utils.py` |
 | Quota / cost exhaustion & hung upstream | Per-client sliding-window RPM limiter + UTC daily USD cost cap (in-memory or shared SQLite WAL via `AGENTGUARD_LIMITS_DB_PATH`) + explicit HTTP timeout (`GEMINI_TIMEOUT_MS`, default `20000` ms) failing closed on sensitive tools | `agentguard/security.py`, `agentguard/api.py`, `layers/llm_judge.py`, `layers/decisions_judge.py` |
 | Malformed / oversized API payloads | Strict Pydantic v2 (`extra="forbid"`, `strict=True`, max depth/keys/lengths) | `agentguard/api.py` |
 | Anonymous API or dashboard access | `X-API-Key` & `AGENTGUARD_DASHBOARD_TOKEN` verified with `hmac.compare_digest`; production startup/UI fails closed when missing/weak | `agentguard/api.py`, `dashboard/app.py` |

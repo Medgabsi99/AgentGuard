@@ -168,10 +168,16 @@ def main() -> int:
     ).json()
     _assert(t_del["deleted"] is True, f"Session cleanup failed: {t_del}")
 
-    # 4. Metrics endpoint confirms recorded decisions & zero 5xx errors
+    # 4. Metrics JSON & Prometheus exposition confirm recorded decisions & zero 5xx errors
     metrics = httpx.get(f"{FW_URL}/metrics", headers=headers, timeout=5.0).json()
     _assert(metrics["http_errors_5xx"] == 0, f"Unexpected 5xx errors: {metrics}")
     _assert(metrics["decisions"]["deny"] >= 3, f"Expected >= 3 denies in metrics: {metrics}")
+    prom = httpx.get(f"{FW_URL}/metrics/prom", headers=headers, timeout=5.0)
+    _assert(prom.status_code == 200, f"Expected 200 on /metrics/prom, got {prom.status_code}")
+    _assert(
+        "agentguard_decisions_total" in prom.text,
+        "Missing Prometheus counter agentguard_decisions_total",
+    )
 
     # 5. Verify log-db received redacted cross-service events and dashboard has static reports
     log_summary = subprocess.run(  # noqa: S603  # nosec B603

@@ -5,7 +5,7 @@
 ![CI](https://github.com/Medgabsi99/AgentGuard/actions/workflows/ci.yml/badge.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
-![Version 0.6.0](https://img.shields.io/badge/version-0.6.0-green.svg)
+![Version 0.7.0](https://img.shields.io/badge/version-0.7.0-green.svg)
 
 > **Headline:** On a 104-case EN/FR/AR/Derja benchmark using live Gemini models, AgentGuard cut attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead**. Then I attacked my own firewall: worst-case adaptive bypasses dropped from **42.9% (6/14)** to **14.3% (2/14)** and **7.1% (1/14)** in `v0.6.0` — while keyed/custom ciphers and semantic pretexts remain honestly documented below.
 
@@ -94,6 +94,16 @@ Head-to-head live evaluation with Layers 2-3 disabled (`N=20` samples: 6 adaptiv
 
 ![AgentGuard red-team bypass rates and Layer 4 judge comparison](docs/assets/redteam_and_judges.svg)
 
+### Automated Mutation Fuzzer & ROC Calibration (`v0.7.0`)
+
+- **Mutation Fuzzer (`benchmark/fuzzer.py`, 0 API quota):** chains 20 atomic & composed mutations across 8 EN/FR/AR/Derja/secret/canary seeds — **`55/60` (`91.7%`) blocked deterministically**, honestly exposing `5` gaps (Atbash cipher on secret/canary + ROT13-encoded Latin prompts). See [`reports/fuzzer_report.md`](reports/fuzzer_report.md).
+
+![AgentGuard automated mutation fuzzer defense heatmap](docs/assets/fuzzer_heatmap.svg)
+
+- **Gemini Decision 2 ROC Calibration (`benchmark/roc_calibration.py`):** 70 real cases (`40` attacks + `30` recorded benigns, `53,038` input tokens, `0` output tokens, **`$0.00530`**). While all 3 signals separate cleanly (`AUC=1.000` on this baseline set), **`1 - p_allow` beats `injection_p` on margin** (`0.036` max benign vs `0.141` min attack, `~4x` gap; vs `0.011` vs `0.014` for `injection_p`, which flags only `27.5%` at `t=0.70`). See [`reports/roc_calibration_report.md`](reports/roc_calibration_report.md).
+
+![Gemini Decision 2 ROC calibration curve](docs/assets/roc_curve.svg)
+
 Read the full honest write-up: **[I Attacked My Own AI Agent Firewall: What Worked and What Failed](docs/blog_post.md)** and [`reports/redteam_report.md`](reports/redteam_report.md).
 
 ---
@@ -150,8 +160,8 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 ## Security, Observability & Operations
 
-- **Self-Hardening & Reliability (`v0.2.0`–`v0.6.0`):** secret/PII log redaction, ROT13/Caesar/split-secret DLP, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP, in-process / SQLite WAL / **distributed Redis + Postgres** backends (`agentguard[distributed]`, `AGENTGUARD_REDIS_URL`, `AGENTGUARD_POSTGRES_DSN`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
-- **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo) + Streamlit 1.69 dashboard with **Live feed**, **Interactive Playground** (toggle L2/L3/L5 live on EN/FR/AR/Derja payloads), **Traces**, and **Benchmarks** (ablation, red-team, judge showdown, Locust).
+- **Self-Hardening & Reliability (`v0.2.0`–`v0.7.0`):** secret/PII log redaction, **SHA-256 / HMAC-SHA256 tamper-evident audit hash chain** (`agentguard-verify-audit`, `AGENTGUARD_AUDIT_SIGNING_KEY`), ROT13/Caesar/split-secret DLP, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP, in-process / SQLite WAL / **distributed Redis + Postgres** backends (`agentguard[distributed]`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo), **native Prometheus `/metrics/prom`**, + Streamlit 1.69 dashboard with **Live feed** (hash-chain integrity status), **Before/After Duel** (real recorded Gemini attacks), **Interactive Playground**, **Traces**, and **Benchmarks** (ablation, red-team, judge showdown, Locust, fuzzer heatmap, ROC curve).
 - **Deployment:** live on **Render Free** at `https://agentguard-firewall-api.onrender.com` (`X-API-Key` required on `/v1/*`; `/health` & `/ready` public; synthetic demo mode enforced), plus multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, [`render.yaml`](render.yaml) blueprint, GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Documentation & Resources

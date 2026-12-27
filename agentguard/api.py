@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agentguard.config import AppSettings
@@ -133,7 +133,7 @@ class HealthResponse(BaseModel):
 
     status: str
     service: str = "agentguard"
-    version: str = "0.6.0"
+    version: str = "0.7.0"
     env: str = "dev"
     demo_mode: bool = False
 
@@ -301,11 +301,13 @@ def create_app(
         tracer=tracer,
         cost_budget=cost_budget,
         redact_logs=True,
+        enable_audit_chain=True,
+        audit_signing_key=settings.audit_signing_key or None,
     )
 
     app = FastAPI(
         title="AgentGuard Firewall API",
-        version="0.6.0",
+        version="0.7.0",
         docs_url="/docs" if settings.app_env != "production" else None,
         redoc_url=None,
     )
@@ -400,6 +402,20 @@ def create_app(
         return metrics.snapshot(
             daily_spent_usd=float(snap["spent_usd"]),
             daily_cap_usd=float(snap["max_daily_cost_usd"]),
+        )
+
+    @app.get("/metrics/prom", response_class=PlainTextResponse)
+    def get_metrics_prometheus(
+        _client_id: str = Depends(_require_auth_and_rate_limit),
+    ) -> PlainTextResponse:
+        snap = cost_budget.snapshot()
+        payload = metrics.to_prometheus(
+            daily_spent_usd=float(snap["spent_usd"]),
+            daily_cap_usd=float(snap["max_daily_cost_usd"]),
+        )
+        return PlainTextResponse(
+            content=payload,
+            media_type="text/plain; version=0.0.4; charset=utf-8",
         )
 
     @app.post("/v1/evaluate", response_model=EvaluateResponse)

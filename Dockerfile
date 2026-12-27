@@ -24,6 +24,7 @@ COPY benchmark ./benchmark
 COPY dashboard ./dashboard
 COPY .streamlit ./.streamlit
 COPY reports/*.json ./reports/
+COPY docs/assets/*.svg ./docs/assets/
 RUN if [ "$INSTALL_DISTRIBUTED" = "true" ]; then \
         uv sync --frozen --no-dev --extra api --extra observability --extra distributed; \
     else \

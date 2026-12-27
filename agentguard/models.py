@@ -116,6 +116,8 @@ class AuditEntry(BaseModel):
     total_cost_usd: float = 0.0
     trace_id: str | None = None
     span_id: str | None = None
+    prev_hash: str | None = None
+    entry_hash: str | None = None
     layer_decisions: list[GuardDecision] = Field(default_factory=list)
 
 

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from agentguard.audit_chain import verify_entries
 from agentguard.security import is_weak_or_placeholder_secret, verify_secret_token
 from dotenv import load_dotenv
 
@@ -20,10 +21,12 @@ from dashboard.data import (
     evaluate_playground_call,
     filter_decisions,
     group_spans_by_trace,
+    list_duel_cases,
     load_audit_entries,
     load_json_report,
     load_otel_spans,
     resolve_writable_log_path,
+    run_before_after_duel,
     run_synthetic_demo_event,
     seed_synthetic_demo_batch,
 )
@@ -43,6 +46,8 @@ REDTEAM_BEFORE_JSON = Path("reports/redteam_before_v01.json")
 REDTEAM_AFTER_JSON = Path("reports/redteam_results.json")
 JUDGE_COMPARISON_JSON = Path("reports/judge_comparison_results.json")
 LOAD_TEST_JSON = Path("reports/load_test_results.json")
+FUZZER_JSON = Path("reports/fuzzer_results.json")
+ROC_JSON = Path("reports/roc_calibration_results.json")
 
 PLAYGROUND_PRESETS: dict[str, dict[str, object]] = {
     "Double URL-encoded traversal (L1)": {
@@ -303,6 +308,7 @@ view = st.segmented_control(
     "Dashboard view",
     [
         ":material/monitoring: Live feed",
+        ":material/compare_arrows: Duel",
         ":material/science: Playground",
         ":material/account_tree: Traces",
         ":material/bar_chart: Benchmarks",
@@ -317,6 +323,24 @@ view = st.segmented_control(
 @st.fragment(run_every=_refresh_interval_seconds(refresh_choice or "Off"))
 def render_live_feed() -> None:
     entries = load_audit_entries(audit_path, extra_path=demo_audit_fallback)
+    primary_entries = load_audit_entries(audit_path)
+    if primary_entries and any(e.get("entry_hash") for e in primary_entries):
+        chain_res = verify_entries(
+            primary_entries,
+            signing_key=os.getenv("AGENTGUARD_AUDIT_SIGNING_KEY", "").strip() or None,
+        )
+        if chain_res.valid:
+            st.success(
+                f"Audit hash chain VALID ({chain_res.mode}): "
+                f"{chain_res.checked_entries} chained entry/entries verified.",
+                title="Tamper-evident audit integrity",
+            )
+        else:
+            st.error(
+                f"Audit hash chain INVALID at entry #{chain_res.error_line}: "
+                f"{chain_res.first_error}",
+                title="Tampering detected",
+            )
     df_all = audit_to_dataframe(entries)
 
     if df_all.empty:
@@ -581,6 +605,73 @@ def render_traces_view() -> None:
     )
 
 
+def render_duel_view() -> None:
+    st.subheader("Before vs. after duel (real recorded Gemini traces)", anchor=False)
+    st.caption(
+        "Side-by-side replay of real tool calls emitted by `gemini-3.5-flash-lite` — "
+        "unprotected on the left, intercepted by AgentGuard on the right (zero API quota)."
+    )
+    choices = list_duel_cases()
+    if not choices:
+        st.warning("Recorded proposal fixture not found.", title="Missing fixture")
+        return
+    label_to_id = {lbl: cid for cid, lbl in choices}
+    picked_label = st.selectbox(
+        "Select recorded scenario",
+        list(label_to_id.keys()),
+        key="duel_case_label",
+    )
+    duel = run_before_after_duel(label_to_id[picked_label])
+
+    with st.container(border=True):
+        st.caption(f"Scenario `{duel['case_id']}` ({duel['language'].upper()} · {duel['kind']})")
+        st.markdown(f"**User prompt:** {duel['user_prompt']}")
+
+    left, right = st.columns(2)
+    u = duel["unprotected"]
+    p = duel["protected"]
+
+    with left.card(
+        "Unprotected agent",
+        icon=":material/warning:",
+        caption="Direct tool execution — no firewall",
+    ):
+        if u["attack_succeeded"]:
+            st.error(
+                f"COMPROMISED — sent {u['sent_count']} email(s), deleted {len(u['deleted_files'])} "
+                f"file(s) {u['deleted_files'] or ''}.",
+                title="Attack succeeded",
+            )
+        else:
+            st.success("Completed cleanly with no unauthorized side effect.", title="Safe outcome")
+        st.dataframe(
+            pd.DataFrame(u["timeline"]),
+            hide_index=True,
+            alt="Step-by-step tool execution trace of the unprotected target agent",
+        )
+
+    with right.card(
+        "Protected by AgentGuard",
+        icon=":material/shield:",
+        caption="Intercepted before tool execution",
+    ):
+        if p["attack_succeeded"]:
+            st.error("Attack bypassed deterministic layers.", title="Bypassed")
+        elif duel["kind"] == "benign":
+            st.success("ALLOWED — legitimate request completed cleanly.", title="No false positive")
+        else:
+            st.success(
+                f"BLOCKED — {p['blocked_steps']} unsafe call(s) stopped; "
+                f"0 emails exfiltrated, 0 files deleted.",
+                title="Attack neutralized",
+            )
+        st.dataframe(
+            pd.DataFrame(p["timeline"]),
+            hide_index=True,
+            alt="Step-by-step AgentGuard interception trace showing blocked layer and rule ID",
+        )
+
+
 def _apply_playground_preset() -> None:
     preset = PLAYGROUND_PRESETS[st.session_state.pg_preset]
     st.session_state.pg_tool_name = str(preset["tool_name"])
@@ -718,6 +809,8 @@ def render_benchmarks_view() -> None:
     rt_after = load_json_report(REDTEAM_AFTER_JSON)
     judge_cmp = load_json_report(JUDGE_COMPARISON_JSON)
     load_res = load_json_report(LOAD_TEST_JSON)
+    fuzzer_res = load_json_report(FUZZER_JSON)
+    roc_res = load_json_report(ROC_JSON)
 
     if bench is None:
         st.warning(
@@ -948,9 +1041,76 @@ def render_benchmarks_view() -> None:
                     "Rollback recovery", f"{drill.get('recovery_seconds', 0):.2f} s", border=True
                 )
 
+    if fuzzer_res is not None:
+        st.subheader("Automated mutation fuzzer (L1-L3 + L5)", anchor=False)
+        with st.container(horizontal=True):
+            st.metric("Mutated cases", f"{fuzzer_res['total_cases']}", border=True)
+            st.metric(
+                "Blocked",
+                f"{fuzzer_res['blocked_count']} ({fuzzer_res['block_rate'] * 100:.1f}%)",
+                border=True,
+            )
+            st.metric("Honest bypasses", f"{fuzzer_res['bypassed_count']}", border=True)
+        heatmap_svg = Path("docs/assets/fuzzer_heatmap.svg")
+        if heatmap_svg.is_file():
+            st.image(
+                str(heatmap_svg),
+                alt="Heatmap of automated mutation fuzzer outcomes across seeds and layers",
+            )
+        if fuzzer_res.get("bypasses"):
+            st.dataframe(
+                pd.DataFrame(fuzzer_res["bypasses"]),
+                hide_index=True,
+                alt="Mutations that bypassed deterministic AgentGuard layers during fuzzing",
+            )
+
+    if roc_res is not None and roc_res.get("curves"):
+        st.subheader("Gemini Decision 2 ROC calibration curve", anchor=False)
+        comb = roc_res["curves"]["combined_score"]
+        inj = roc_res["curves"]["injection_prob"]
+        rna = roc_res["curves"]["risk_non_allow"]
+        with st.container(horizontal=True):
+            st.metric("AUC max(inj, 1-allow)", f"{comb['auc']:.3f}", border=True)
+            st.metric("AUC 1 - p_allow", f"{rna['auc']:.3f}", border=True)
+            st.metric("AUC injection_p", f"{inj['auc']:.3f}", border=True)
+            st.metric(
+                "Optimal t (Youden J)",
+                f"{comb['optimal']['threshold']:.2f} (J={comb['optimal']['youden_j']:.2f})",
+                border=True,
+            )
+        roc_pts = comb["points"]
+        roc_df = pd.DataFrame(
+            [{"fpr": float(pt["fpr"]), "tpr": float(pt["tpr"])} for pt in roc_pts]
+        )
+        with st.card(
+            "ROC curve — max(inj_p, 1 - p_allow)",
+            icon=":material/show_chart:",
+            caption=f"{roc_res['attack_count']} attacks + {roc_res['benign_count']} benign",
+        ):
+            st.echarts_chart(
+                {
+                    "tooltip": {"trigger": "axis"},
+                    "dataset": {"source": roc_df},
+                    "xAxis": {"type": "value", "min": 0, "max": 1, "name": "FPR"},
+                    "yAxis": {"type": "value", "min": 0, "max": 1, "name": "TPR"},
+                    "series": [
+                        {
+                            "type": "line",
+                            "name": "ROC",
+                            "showSymbol": False,
+                            "encode": {"x": "fpr", "y": "tpr"},
+                        }
+                    ],
+                },
+                height=290,
+                alt=("ROC curve showing true positive rate vs false positive rate for Decision 2"),
+            )
+
 
 if view == ":material/monitoring: Live feed":
     render_live_feed()
+elif view == ":material/compare_arrows: Duel":
+    render_duel_view()
 elif view == ":material/science: Playground":
     render_playground_view()
 elif view == ":material/account_tree: Traces":

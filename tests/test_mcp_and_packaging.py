@@ -124,7 +124,7 @@ def test_pyproject_is_pypi_ready_and_ships_default_policy() -> None:
     data = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))
     project = data["project"]
     assert project["name"] == "agentguard"
-    assert project["version"] == "0.6.0"
+    assert project["version"] == "0.7.0"
     assert "agentguard-api" in project["scripts"]
     assert "agentguard-mcp" in project["scripts"]
     assert "Repository" in project["urls"]

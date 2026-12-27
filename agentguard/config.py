@@ -37,6 +37,7 @@ class AppSettings(BaseModel):
     alert_webhook_url: str = ""
     audit_log_path: Path = DEFAULT_AUDIT_LOG_PATH
     otel_log_path: Path = DEFAULT_OTEL_LOG_PATH
+    audit_signing_key: str = ""
     log_db_path: Path = Path("reports/runs/logs.sqlite3")
     limits_db_path: Path | None = None
     redis_url: str = ""
@@ -79,6 +80,7 @@ class AppSettings(BaseModel):
             "alert_webhook_url": os.getenv("AGENTGUARD_ALERT_WEBHOOK_URL", "").strip(),
             "audit_log_path": Path(os.getenv("AGENTGUARD_AUDIT_LOG", str(DEFAULT_AUDIT_LOG_PATH))),
             "otel_log_path": Path(os.getenv("AGENTGUARD_OTEL_LOG", str(DEFAULT_OTEL_LOG_PATH))),
+            "audit_signing_key": os.getenv("AGENTGUARD_AUDIT_SIGNING_KEY", "").strip(),
             "log_db_path": Path(os.getenv("AGENTGUARD_LOG_DB_PATH", "reports/runs/logs.sqlite3")),
             "limits_db_path": (
                 Path(os.getenv("AGENTGUARD_LIMITS_DB_PATH", "").strip())
