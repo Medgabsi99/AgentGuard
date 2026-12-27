@@ -21,6 +21,7 @@ RUN if [ "$INSTALL_DISTRIBUTED" = "true" ]; then \
 COPY agentguard ./agentguard
 COPY target_agent ./target_agent
 COPY benchmark ./benchmark
+COPY attacks ./attacks
 COPY dashboard ./dashboard
 COPY .streamlit ./.streamlit
 COPY reports/*.json ./reports/

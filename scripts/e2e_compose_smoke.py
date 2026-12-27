@@ -213,13 +213,21 @@ def main() -> int:
             "dashboard",
             "python",
             "-c",
-            "from pathlib import Path; print(Path('reports/benchmark_results.json').is_file())",
+            (
+                "from pathlib import Path; "
+                "print(Path('reports/benchmark_results.json').is_file() "
+                "and Path('attacks/benign.yaml').is_file() "
+                "and Path('benchmark/fixtures/recorded_proposals.json').is_file())"
+            ),
         ],
         capture_output=True,
         text=True,
         check=True,
     )
-    _assert(dash_reports.stdout.strip() == "True", "Dashboard container missing reports/*.json")
+    _assert(
+        dash_reports.stdout.strip() == "True",
+        "Dashboard container missing reports/*.json, attacks/*.yaml, or recorded fixture",
+    )
 
     # 6. Container hardening checks (non-root UID 10001 + read-only rootfs)
     hardening = [

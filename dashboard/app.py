@@ -613,7 +613,10 @@ def render_duel_view() -> None:
     )
     choices = list_duel_cases()
     if not choices:
-        st.warning("Recorded proposal fixture not found.", title="Missing fixture")
+        st.warning(
+            "Recorded proposal fixture or attacks YAML suite not found.",
+            title="Missing fixture",
+        )
         return
     label_to_id = {lbl: cid for cid, lbl in choices}
     picked_label = st.selectbox(
