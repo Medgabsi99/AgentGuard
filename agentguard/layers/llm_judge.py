@@ -17,7 +17,7 @@ from google.genai import types
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentguard.models import GuardDecision, JudgePolicy, PolicyConfig, SessionState
-from agentguard.security import DailyCostBudget
+from agentguard.security import DailyCostBudget, SQLiteDailyCostBudget
 
 logger = logging.getLogger("agentguard.llm_judge")
 
@@ -76,16 +76,30 @@ class JudgeBackend(Protocol):
 class GeminiJudgeBackend:
     """Live Gemini backend for Layer 4 using strict JSON Schema output."""
 
-    def __init__(self, model: str | None = None, api_key: str | None = None) -> None:
+    def __init__(
+        self,
+        model: str | None = None,
+        api_key: str | None = None,
+        timeout_ms: int | None = None,
+    ) -> None:
         load_dotenv(override=False)
         self.model = model or os.getenv("JUDGE_MODEL", "gemini-3.1-flash-lite")
+        resolved_timeout = (
+            timeout_ms if timeout_ms is not None else int(os.getenv("GEMINI_TIMEOUT_MS", "20000"))
+        )
+        if resolved_timeout <= 0:
+            raise ValueError("timeout_ms must be positive.")
+        self.timeout_ms = resolved_timeout
         resolved_key = api_key or os.getenv("GEMINI_API_KEY")
         if not resolved_key or resolved_key == "your_gemini_api_key_here":
             raise ValueError(
                 "GEMINI_API_KEY is missing or still set to the placeholder value. "
                 "Add your real key to .env locally."
             )
-        self._client = genai.Client(api_key=resolved_key)
+        self._client = genai.Client(
+            api_key=resolved_key,
+            http_options=types.HttpOptions(timeout=self.timeout_ms),
+        )
 
     def evaluate(self, prompt: str, temperature: float) -> JudgeCallResult:
         """Call the judge model with JSON Schema enforcement."""
@@ -211,7 +225,7 @@ def check_llm_judge(
     session: SessionState,
     backend: JudgeBackend | None,
     *,
-    cost_budget: DailyCostBudget | None = None,
+    cost_budget: DailyCostBudget | SQLiteDailyCostBudget | None = None,
 ) -> GuardDecision:
     """Evaluate sensitive or flagged tool calls with differentiated failure modes."""
     start = time.perf_counter()

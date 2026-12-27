@@ -141,7 +141,7 @@ def create_log_db_app(settings: AppSettings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="AgentGuard Log DB Service",
-        version="0.3.0",
+        version="0.4.0",
         docs_url="/docs" if cfg.app_env != "production" else None,
         redoc_url=None,
     )

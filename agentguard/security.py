@@ -6,6 +6,7 @@ import base64
 import hmac
 import json
 import re
+import sqlite3
 import threading
 import time
 import urllib.parse
@@ -309,3 +310,165 @@ def is_weak_or_placeholder_secret(value: str | None, *, min_length: int = 16) ->
     if len(cleaned) < min_length:
         return True
     return cleaned.lower() in PLACEHOLDER_SECRETS or cleaned.lower().startswith("your_")
+
+
+class SQLiteRateLimiter:
+    """Multi-worker sliding-window per-client RPM limiter backed by SQLite WAL."""
+
+    def __init__(
+        self,
+        db_path: Path,
+        rpm: int,
+        *,
+        window_seconds: float = 60.0,
+        max_rows_prune_interval: int = 100,
+    ) -> None:
+        if rpm <= 0:
+            raise ValueError("rpm must be positive.")
+        if window_seconds <= 0:
+            raise ValueError("window_seconds must be positive.")
+        self.db_path = db_path
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.rpm = rpm
+        self.window_seconds = window_seconds
+        self._max_rows_prune_interval = max(1, max_rows_prune_interval)
+        self._ops = 0
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(str(self.db_path), timeout=5.0, check_same_thread=False)
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA busy_timeout=5000")
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS rate_hits (
+                client_id TEXT NOT NULL,
+                ts REAL NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_rate_hits_client_ts ON rate_hits (client_id, ts)"
+        )
+        self._conn.commit()
+
+    def allow(self, client_id: str, *, now: float | None = None) -> tuple[bool, float]:
+        """Atomically record and check per-client hits across processes sharing ``db_path``."""
+        ts = time.time() if now is None else now
+        key = client_id.strip() or "anonymous"
+        cutoff = ts - self.window_seconds
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._conn.execute(
+                    "DELETE FROM rate_hits WHERE client_id = ? AND ts <= ?",
+                    (key, cutoff),
+                )
+                row = self._conn.execute(
+                    "SELECT COUNT(*), MIN(ts) FROM rate_hits WHERE client_id = ?",
+                    (key,),
+                ).fetchone()
+                count = int(row[0]) if row else 0
+                oldest = float(row[1]) if row and row[1] is not None else ts
+                if count >= self.rpm:
+                    self._conn.commit()
+                    retry_after = max(0.01, self.window_seconds - (ts - oldest))
+                    return (False, round(retry_after, 2))
+                self._conn.execute(
+                    "INSERT INTO rate_hits (client_id, ts) VALUES (?, ?)",
+                    (key, ts),
+                )
+                self._ops += 1
+                if self._ops % self._max_rows_prune_interval == 0:
+                    self._conn.execute("DELETE FROM rate_hits WHERE ts <= ?", (cutoff,))
+                self._conn.commit()
+                return (True, 0.0)
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    def close(self) -> None:
+        """Close the SQLite connection."""
+        with self._lock:
+            self._conn.close()
+
+
+class SQLiteDailyCostBudget:
+    """Multi-worker UTC daily LLM cost budget persisted in SQLite WAL."""
+
+    def __init__(self, db_path: Path, max_daily_cost_usd: float) -> None:
+        if max_daily_cost_usd < 0:
+            raise ValueError("max_daily_cost_usd cannot be negative.")
+        self.db_path = db_path
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.max_daily_cost_usd = max_daily_cost_usd
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(str(self.db_path), timeout=5.0, check_same_thread=False)
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA busy_timeout=5000")
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS daily_cost_budget (
+                date_utc TEXT PRIMARY KEY,
+                spent_usd REAL NOT NULL
+            )
+            """
+        )
+        self._conn.commit()
+
+    @staticmethod
+    def _today_utc() -> str:
+        return datetime.now(UTC).strftime("%Y-%m-%d")
+
+    def _get_spent(self, date_utc: str) -> float:
+        row = self._conn.execute(
+            "SELECT spent_usd FROM daily_cost_budget WHERE date_utc = ?",
+            (date_utc,),
+        ).fetchone()
+        return max(0.0, float(row[0])) if row else 0.0
+
+    def can_spend(self, estimated_next_usd: float = 0.0) -> bool:
+        """Check whether spending ``estimated_next_usd`` stays within today's shared cap."""
+        today = self._today_utc()
+        with self._lock:
+            spent = self._get_spent(today)
+            return (spent + max(0.0, estimated_next_usd)) <= self.max_daily_cost_usd
+
+    def record(self, amount_usd: float) -> float:
+        """Atomically add actual incurred cost across workers sharing ``db_path``."""
+        today = self._today_utc()
+        inc = max(0.0, amount_usd)
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                current = self._get_spent(today)
+                updated = round(current + inc, 8)
+                self._conn.execute(
+                    """
+                    INSERT INTO daily_cost_budget (date_utc, spent_usd)
+                    VALUES (?, ?)
+                    ON CONFLICT(date_utc) DO UPDATE SET spent_usd = excluded.spent_usd
+                    """,
+                    (today, updated),
+                )
+                self._conn.commit()
+                return updated
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return current UTC day shared spend and remaining budget."""
+        today = self._today_utc()
+        with self._lock:
+            spent = self._get_spent(today)
+            remaining = max(0.0, self.max_daily_cost_usd - spent)
+            return {
+                "date_utc": today,
+                "spent_usd": round(spent, 8),
+                "remaining_usd": round(remaining, 8),
+                "max_daily_cost_usd": self.max_daily_cost_usd,
+            }
+
+    def close(self) -> None:
+        """Close the SQLite connection."""
+        with self._lock:
+            self._conn.close()

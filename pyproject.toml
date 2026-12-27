@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentguard"
-version = "0.3.0"
+version = "0.4.0"
 description = "Layered security firewall for tool-calling AI agents with reproducible attack benchmarks."
 readme = "README.md"
 license = { file = "LICENSE" }

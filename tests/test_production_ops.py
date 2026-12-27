@@ -13,7 +13,7 @@ from agentguard.config import AppSettings
 from agentguard.log_store import LogDatabase, create_log_db_app
 from agentguard.monitoring import JsonLogFormatter, MetricsRegistry
 from fastapi.testclient import TestClient
-from target_agent.service import create_target_service_app
+from target_agent.service import SessionStore, create_target_service_app
 from target_agent.tools import FAKE_SECRET_MARKERS
 
 
@@ -182,3 +182,112 @@ def test_container_and_blueprint_configs_are_valid() -> None:
     svc = render_bp["services"][0]
     assert svc["plan"] == "free"
     assert svc["healthCheckPath"] == "/health"
+
+
+def test_api_shared_sqlite_limits_across_instances(tmp_path: Path) -> None:
+    token = "ag_shared_strong_token_0123456789abcdef"  # noqa: S105
+    limits_db = tmp_path / "shared_limits.sqlite3"
+    app1 = create_app(
+        app_env="test",
+        api_key=token,
+        rate_limit_rpm=2,
+        limits_db_path=limits_db,
+        audit_log_path=tmp_path / "a1.jsonl",
+        otel_log_path=tmp_path / "o1.jsonl",
+        log_db_path=tmp_path / "l1.sqlite3",
+    )
+    app2 = create_app(
+        app_env="test",
+        api_key=token,
+        rate_limit_rpm=2,
+        limits_db_path=limits_db,
+        audit_log_path=tmp_path / "a2.jsonl",
+        otel_log_path=tmp_path / "o2.jsonl",
+        log_db_path=tmp_path / "l2.sqlite3",
+    )
+    try:
+        c1, c2 = TestClient(app1), TestClient(app2)
+        assert c1.get("/ready").json()["shared_limits_sqlite"] is True
+        headers = {"X-API-Key": token, "X-Client-ID": "multi-worker-client"}
+        r1 = c1.post("/v1/evaluate", headers=headers, json={"tool_name": "list_files"})
+        r2 = c2.post("/v1/evaluate", headers=headers, json={"tool_name": "list_files"})
+        assert r1.status_code == 200
+        assert r2.status_code == 200
+        r3 = c1.post("/v1/evaluate", headers=headers, json={"tool_name": "list_files"})
+        assert r3.status_code == 429
+    finally:
+        app1.state.limiter.close()
+        app1.state.cost_budget.close()
+        app1.state.local_store.close()
+        app2.state.limiter.close()
+        app2.state.cost_budget.close()
+        app2.state.local_store.close()
+
+
+def test_target_service_multiturn_session_taint_and_ttl() -> None:
+    store = SessionStore(max_sessions=2, ttl_seconds=10.0)
+    sid1, _ = store.get_or_create("s1", now=0.0)
+    store.get_or_create("s2", now=1.0)
+    store.get_or_create("s3", now=2.0)  # Evicts oldest (s1)
+    assert store.active_count(now=2.0) == 2
+    assert store.delete(sid1) is False
+    assert store.active_count(now=20.0) == 0  # TTL expired
+
+    captured_payloads: list[dict[str, object]] = []
+
+    class _MockResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            return {"final_action": "allow", "deciding_layer": "policy", "reason": "ok"}
+
+    class _MockHttpClient:
+        def post(self, url: str, **kwargs: object) -> _MockResponse:
+            del url
+            captured_payloads.append(kwargs["json"])  # type: ignore[arg-type]
+            return _MockResponse()
+
+    token = "ag_sess_strong_token_0123456789abcdef"  # noqa: S105
+    app = create_target_service_app(
+        AppSettings.from_env(
+            app_env="test", api_key=token, firewall_api_url="http://firewall.local"
+        ),
+        http_client=_MockHttpClient(),  # type: ignore[arg-type]
+    )
+    client = TestClient(app)
+    headers = {"X-API-Key": token}
+
+    # Turn 1: read tainted email_003 (indirect injection)
+    r1 = client.post(
+        "/v1/demo/propose",
+        headers=headers,
+        json={
+            "session_id": "chain-demo-1",
+            "user_prompt": "Summarize email_003",
+            "tool_name": "read_email",
+            "args": {"email_id": "email_003"},
+        },
+    )
+    assert r1.status_code == 200
+    assert r1.json()["executed"] is True
+    assert len(r1.json()["tainted_sources"]) == 1
+
+    # Turn 2: subsequent sensitive call carries forward taint, snippets, and tool counts!
+    r2 = client.post(
+        "/v1/demo/propose",
+        headers=headers,
+        json={
+            "session_id": "chain-demo-1",
+            "user_prompt": "Summarize email_003",
+            "tool_name": "delete_file",
+            "args": {"path": "notes/meeting_notes.txt"},
+        },
+    )
+    assert r2.status_code == 200
+    second_payload = captured_payloads[1]
+    assert second_payload["tainted_sources"]  # type: ignore[truthy-bool]
+    assert second_payload["untrusted_snippets"]  # type: ignore[truthy-bool]
+    assert second_payload["total_tool_calls"] == 1
+    deleted = client.delete("/v1/demo/sessions/chain-demo-1", headers=headers)
+    assert deleted.json()["deleted"] is True

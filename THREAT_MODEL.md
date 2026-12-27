@@ -1,6 +1,6 @@
 # AgentGuard — Threat Model
 
-**Version:** 0.2 (Phase 7 Self-Hardening)  
+**Version:** 0.4 (Phase 7 Hardening + v0.4.0 Reliability & Decisions API Update)  
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
 **Scope:** AgentGuard firewall library (`agentguard/`), HTTP API (`agentguard/api.py`), observability dashboard (`dashboard/`), tracing (`agentguard/observability/`), and synthetic email target agent (`target_agent/`).
 
@@ -44,7 +44,7 @@
 | Judge prompt injection / forged output | XML HTML-escaping, control-char stripping, hardened system prompt, strict `JudgeVerdict` JSON Schema (`extra="forbid"`) | `agentguard/layers/llm_judge.py`, `attacks/judge_attacks.yaml` |
 | Unauthorized destructive actions | Layer 5 HITL confirmation gate (fails safe when unattended) | `agentguard/layers/confirmation.py` |
 | Log & trace secret/PII leaks | Automatic redaction (raw, Base64, hex, reversed, URL-encoded markers + generic credential regexes + email/phone PII) | `agentguard/security.py`, `firewall.py`, `tracing.py`, `logging_utils.py` |
-| Quota / cost exhaustion | Per-client sliding-window RPM limiter + UTC daily USD cost cap refusing before judge API call | `agentguard/security.py`, `agentguard/api.py`, `layers/llm_judge.py` |
+| Quota / cost exhaustion & hung upstream | Per-client sliding-window RPM limiter + UTC daily USD cost cap (in-memory or shared SQLite WAL via `AGENTGUARD_LIMITS_DB_PATH`) + explicit HTTP timeout (`GEMINI_TIMEOUT_MS`, default `20000` ms) failing closed on sensitive tools | `agentguard/security.py`, `agentguard/api.py`, `layers/llm_judge.py`, `layers/decisions_judge.py` |
 | Malformed / oversized API payloads | Strict Pydantic v2 (`extra="forbid"`, `strict=True`, max depth/keys/lengths) | `agentguard/api.py` |
 | Anonymous API or dashboard access | `X-API-Key` & `AGENTGUARD_DASHBOARD_TOKEN` verified with `hmac.compare_digest`; production startup/UI fails closed when missing/weak | `agentguard/api.py`, `dashboard/app.py` |
 | Committed secrets & vulnerable deps | `.gitleaks.toml`, `.pre-commit-config.yaml`, Dependabot, `pip-audit`, `bandit` in CI | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
@@ -67,7 +67,7 @@
 3. **Novel paraphrased multilingual injections:** Especially colloquial Derja with zero matching keywords when a user references the target entity ambiguously.
 4. **In-memory sandbox vs. real OS:** `target_agent` operates on a deep-copied dictionary; OS-level symlink races, TOCTOU, and kernel escapes are not exercised.
 5. **Network-layer DDoS / TLS termination:** Application-level RPM limiting does not replace a reverse proxy / WAF / CDN.
-6. **Multi-worker shared state:** `ClientRateLimiter` and `DailyCostBudget` are thread-safe in-process; horizontally scaled replicas require Redis or a shared store (noted for Phase 8+).
+6. **Multi-host distributed state:** `SQLiteRateLimiter` and `SQLiteDailyCostBudget` share state across multiple workers on a single host/volume (`AGENTGUARD_LIMITS_DB_PATH`); multi-region/multi-host replicas still require Redis or Postgres.
 7. **Upstream LLM provider compromise or data retention:** Gemini Free Tier terms allow prompts to improve Google products — never send real PII or credentials.
 8. **Dashboard data scope:** The dashboard displays synthetic JSONL audit/trace files; while secrets and PII are redacted, do not host it publicly without TLS and a strong `AGENTGUARD_DASHBOARD_TOKEN` (or OIDC `[auth]`).
 9. **Tracked upstream transitive CVE (`CVE-2026-137940`):** `pip-audit` reports an unfixed integer-overflow DoS in `pillow 13.0.0` (`ImageMath` divide/modulo on untrusted mode-`I` TIFFs, pulled transitively by `streamlit`, `fix_versions: []`). AgentGuard does not invoke `PIL.ImageMath` or parse untrusted TIFFs, so it is ignored explicitly in `.github/workflows/ci.yml` until upstream releases a patched version.

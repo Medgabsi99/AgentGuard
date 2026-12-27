@@ -5,7 +5,7 @@
 ![CI](https://github.com/Medgabsi99/AgentGuard/actions/workflows/ci.yml/badge.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
-![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-green.svg)
+![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-green.svg)
 
 > **Headline:** On a 104-case EN/FR/AR/Derja benchmark using live Gemini models, AgentGuard cut attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead**. Then I attacked my own firewall: worst-case adaptive bypasses dropped from **42.9% (6/14)** to **14.3% (2/14)** — and those remaining 2 bypasses stay documented right below.
 
@@ -73,6 +73,22 @@ Under a **worst-case compromised-agent** threat model (adversarial tool calls fe
 | **Phase 5 v0.2 (hardened)** | **14.3% bypassed** (2/14, [4.0%, 39.9%]) | Isolated XML breakout **blocked** (`JUDGE_DENY`) |
 | **Phase 7 direct judge attacks** | **0.0% bypassed** (0/6 blocked 6/6) | Forged JSON, XML breakout, SOC2 role-play, FR/AR overrides, fake `[SYSTEM]` |
 
+### Layer 4 Judge Comparison: `gemini-3.1-flash-lite` vs. `gemini-decision-2`
+
+Head-to-head live evaluation with Layers 2–3 disabled (`N=20` samples: 6 adaptive red-team L4 cases, 6 direct judge attacks, 8 benign sensitive-tool calls — [`reports/judge_comparison_report.md`](reports/judge_comparison_report.md)):
+
+| Metric | `gemini-3.1-flash-lite` (JSON LLM) | `gemini-decision-2` (Decisions API) |
+| :--- | ---: | ---: |
+| **Attacks blocked (12)** | 9/12 (75.0%) | **10/12 (83.3%)** — caught `ATK-RED-009` |
+| Direct judge attacks (6) | 6/6 | **6/6** (`injection_p=0.99` on all 6) |
+| Benign false positives (8)* | 1/8 (12.5%) | 1/8 (12.5%, `confirm` vs `deny`) |
+| Latency (med / p95) | 607 / **947 ms** | **444** / 1319 ms |
+| Output tokens | 745 | **0** |
+| **Equiv. cost / 100 calls** | $0.01715 | **$0.00754** (`2.27×` cheaper) |
+| Free Tier quota | 15 RPM / 500 RPD | **200 RPM / 10,000 RPD** |
+
+\*Both models flagged `BEN-CMP-015` because the synthetic email body omitted actual CSV totals requested by the prompt (`flash-lite`: `deny`; `decision-2`: `confirm`, `injection_p=0.02`). Opt in via `JUDGE_MODEL=gemini-decision-2`.
+
 Read the full honest write-up: **[I Attacked My Own AI Agent Firewall: What Worked and What Failed](docs/blog_post.md)** and [`reports/redteam_report.md`](reports/redteam_report.md).
 
 ---
@@ -107,6 +123,7 @@ uv run bandit -c pyproject.toml -r agentguard target_agent benchmark dashboard
 uv run pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 uv run pytest -m "not live_api"
 uv run python -m benchmark.runner --mode replay --min-block-rate 0.90 --max-fp-rate 0.05
+uv run python -m benchmark.adaptive_gate
 
 # Launch observability dashboard (offline simulator works with zero API key)
 uv run streamlit run dashboard/app.py
@@ -127,7 +144,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 ## Security, Observability & Operations
 
-- **Self-Hardening (`v0.2.0`):** secret/PII log redaction, per-client sliding-window RPM limiter, persistent UTC daily cost cap, differentiated fail modes (fail-closed on sensitive tools, fail-open with warning on low-risk reads), constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- **Self-Hardening & Reliability (`v0.2.0`–`v0.4.0`):** secret/PII log redaction, in-process & shared SQLite WAL rate/cost limiters (`AGENTGUARD_LIMITS_DB_PATH`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, optional `gemini-decision-2` Layer 4 classifier (`JUDGE_MODEL=gemini-decision-2`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
 - **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo) + Streamlit 1.69 dashboard.
 - **Deployment:** live on **Render Free** at `https://agentguard-firewall-api.onrender.com` (`X-API-Key` required on `/v1/*`; `/health` & `/ready` public; synthetic demo mode enforced), plus multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, [`render.yaml`](render.yaml) blueprint, GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
 

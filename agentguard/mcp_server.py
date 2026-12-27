@@ -17,8 +17,9 @@ from typing import Any, TextIO
 
 from agentguard.config import AppSettings
 from agentguard.firewall import DEFAULT_POLICY_PATH, AgentGuard
+from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
 from agentguard.layers.detection import scan_text_signals
-from agentguard.layers.llm_judge import GeminiJudgeBackend
+from agentguard.layers.llm_judge import GeminiJudgeBackend, JudgeBackend
 from agentguard.security import DailyCostBudget, redact_secrets_and_pii
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
@@ -122,9 +123,18 @@ class AgentGuardMCPServer:
         """Build an MCP server configured from environment variables."""
         settings = AppSettings.from_env(service_name="agentguard-mcp")
         budget = DailyCostBudget(max_daily_cost_usd=settings.daily_cost_cap_usd)
-        judge_backend = None
+        judge_backend: JudgeBackend | None = None
         if enable_live_judge and settings.gemini_api_key not in {"", "your_gemini_api_key_here"}:
-            judge_backend = GeminiJudgeBackend(model=settings.judge_model)
+            if settings.judge_model.startswith("gemini-decision-"):
+                judge_backend = GeminiDecisionsJudgeBackend(
+                    model=settings.judge_model,
+                    timeout_ms=settings.gemini_timeout_ms,
+                )
+            else:
+                judge_backend = GeminiJudgeBackend(
+                    model=settings.judge_model,
+                    timeout_ms=settings.gemini_timeout_ms,
+                )
         effective_policy = (
             policy_path
             if policy_path is not None
@@ -156,7 +166,7 @@ class AgentGuardMCPServer:
                 {
                     "protocolVersion": MCP_PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "agentguard-mcp", "version": "0.3.0"},
+                    "serverInfo": {"name": "agentguard-mcp", "version": "0.4.0"},
                 },
             )
         if method == "tools/list":

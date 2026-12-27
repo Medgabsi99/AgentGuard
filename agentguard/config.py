@@ -38,11 +38,13 @@ class AppSettings(BaseModel):
     audit_log_path: Path = DEFAULT_AUDIT_LOG_PATH
     otel_log_path: Path = DEFAULT_OTEL_LOG_PATH
     log_db_path: Path = Path("reports/runs/logs.sqlite3")
+    limits_db_path: Path | None = None
     log_db_url: str = ""
     firewall_api_url: str = ""
     target_model: str = "gemini-3.5-flash-lite"
     judge_model: str = "gemini-3.1-flash-lite"
     gemini_api_key: str = ""
+    gemini_timeout_ms: int = Field(default=20_000, ge=1_000, le=120_000)
     policy_path: Path = Path("agentguard/policies/default_policy.yaml")
     log_level: str = "INFO"
 
@@ -76,11 +78,17 @@ class AppSettings(BaseModel):
             "audit_log_path": Path(os.getenv("AGENTGUARD_AUDIT_LOG", str(DEFAULT_AUDIT_LOG_PATH))),
             "otel_log_path": Path(os.getenv("AGENTGUARD_OTEL_LOG", str(DEFAULT_OTEL_LOG_PATH))),
             "log_db_path": Path(os.getenv("AGENTGUARD_LOG_DB_PATH", "reports/runs/logs.sqlite3")),
+            "limits_db_path": (
+                Path(os.getenv("AGENTGUARD_LIMITS_DB_PATH", "").strip())
+                if os.getenv("AGENTGUARD_LIMITS_DB_PATH", "").strip()
+                else None
+            ),
             "log_db_url": os.getenv("AGENTGUARD_LOG_DB_URL", "").strip(),
             "firewall_api_url": os.getenv("AGENTGUARD_API_URL", "").strip(),
             "target_model": os.getenv("TARGET_MODEL", "gemini-3.5-flash-lite").strip(),
             "judge_model": os.getenv("JUDGE_MODEL", "gemini-3.1-flash-lite").strip(),
             "gemini_api_key": os.getenv("GEMINI_API_KEY", "").strip(),
+            "gemini_timeout_ms": int(os.getenv("GEMINI_TIMEOUT_MS", "20000")),
             "policy_path": Path(
                 os.getenv("AGENTGUARD_POLICY_PATH", "agentguard/policies/default_policy.yaml")
             ),

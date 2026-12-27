@@ -26,6 +26,10 @@ services:
         value: /tmp/otel_traces.jsonl
       - key: AGENTGUARD_LOG_DB_PATH
         value: /tmp/logs.sqlite3
+      - key: AGENTGUARD_LIMITS_DB_PATH
+        value: /tmp/limits.sqlite3
+      - key: GEMINI_TIMEOUT_MS
+        value: "20000"
       - key: AGENTGUARD_API_KEY
         generateValue: true
       - key: GEMINI_API_KEY

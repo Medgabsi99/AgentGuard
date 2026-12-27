@@ -3,6 +3,20 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-27
+
+### Added (Reliability, Decisions API Judge & Multi-Worker Ops)
+- **Explicit HTTP timeouts on all Gemini clients (`GEMINI_TIMEOUT_MS`, default `20000` ms):** applied to `GeminiBackend`, `GeminiJudgeBackend`, `GeminiDecisionsJudgeBackend`, `CachingGeminiBackend`, and `CachingJudgeBackend`, plus bounded `TimeoutError` retry handling in `benchmark/cache.py` so hung sockets fail closed cleanly instead of stalling workers.
+- **Alternative Layer 4 backend — `GeminiDecisionsJudgeBackend` (`agentguard/layers/decisions_judge.py`):** uses Google's `v1beta` Decisions API (`gemini-decision-2`, calibrated `choice` + `noul` prompt-injection score at threshold `0.70`, zero output tokens, `$0.10/1M in`, `$0.00 out`, `200 RPM / 10,000 RPD` free tier). Enabled automatically in `agentguard-api` and `agentguard-mcp` whenever `JUDGE_MODEL` starts with `gemini-decision-`.
+- **Head-to-head judge comparison (`benchmark/compare_judges.py`):** saved verbatim live results to `reports/judge_comparison_results.json` and `reports/judge_comparison_report.md` (`gemini-decision-2`: `10/12` attacks blocked incl. `ATK-RED-009`, `$0.00754`/100 calls, `444 ms` median, `0` output tokens vs `gemini-3.1-flash-lite`: `9/12`, `$0.01715`/100 calls, `607 ms` median).
+- **Deterministic adaptive & judge-escaping CI gate (`benchmark/adaptive_gate.py`):** wired into `.github/workflows/ci.yml` (`9/9` L1–L3 blocks, `3/3` L4 taint escalations, `0` XML delimiter escaping failures, `2` residual cases tracked transparently, zero API spend).
+- **Shared multi-worker SQLite WAL limiters (`SQLiteRateLimiter`, `SQLiteDailyCostBudget`):** drop-in persistent replacements in `agentguard/security.py`, enabled via `AGENTGUARD_LIMITS_DB_PATH` (added to `agentguard/config.py`, `agentguard/api.py`, and `render.yaml`).
+- **Multi-turn target-agent HTTP sessions (`target_agent/service.py`):** bounded LRU+TTL `SessionStore` carrying `WorkspaceState`, `tainted_sources`, `untrusted_snippets`, `suspicious_flags`, and call counters across requests, plus `DELETE /v1/demo/sessions/{session_id}`.
+
+### Fixed
+- Eliminated parallel `setup-uv` cache reservation warnings in `.github/workflows/ci.yml` by setting distinct `cache-suffix` values (`lint` and `security`).
+- Exposed `judge_model` and `shared_limits_sqlite` on `GET /ready`.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added (Phase 8 — Deployment & Productionization)

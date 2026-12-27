@@ -2,6 +2,7 @@
 
 from agentguard.firewall import DEFAULT_POLICY_PATH, AgentGuard, AgentGuardBlockedError
 from agentguard.layers.confirmation import ConfirmCallback, cli_confirm_callback
+from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
 from agentguard.layers.llm_judge import GeminiJudgeBackend, JudgeBackend, JudgeVerdict
 from agentguard.models import (
     AuditEntry,
@@ -15,12 +16,14 @@ from agentguard.observability.tracing import AgentGuardTracer
 from agentguard.security import (
     ClientRateLimiter,
     DailyCostBudget,
+    SQLiteDailyCostBudget,
+    SQLiteRateLimiter,
     redact_secrets_and_pii,
     redact_text,
     verify_secret_token,
 )
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "DEFAULT_POLICY_PATH",
@@ -32,12 +35,15 @@ __all__ = [
     "ConfirmCallback",
     "DailyCostBudget",
     "DecisionAction",
+    "GeminiDecisionsJudgeBackend",
     "GeminiJudgeBackend",
     "GuardDecision",
     "JudgeBackend",
     "JudgeVerdict",
     "LayerName",
     "PolicyConfig",
+    "SQLiteDailyCostBudget",
+    "SQLiteRateLimiter",
     "SessionState",
     "__version__",
     "cli_confirm_callback",

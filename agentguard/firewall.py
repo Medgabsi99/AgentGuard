@@ -15,7 +15,12 @@ from agentguard.layers.policy import check_policy
 from agentguard.layers.source_separation import check_source_separation, record_untrusted_source
 from agentguard.models import AuditEntry, GuardDecision, LayerName, PolicyConfig, SessionState
 from agentguard.observability.tracing import AgentGuardTracer
-from agentguard.security import DailyCostBudget, redact_secrets_and_pii, redact_text
+from agentguard.security import (
+    DailyCostBudget,
+    SQLiteDailyCostBudget,
+    redact_secrets_and_pii,
+    redact_text,
+)
 
 DEFAULT_POLICY_PATH = Path(__file__).resolve().parent / "policies" / "default_policy.yaml"
 
@@ -49,7 +54,7 @@ class AgentGuard:
         confirm_callback: ConfirmCallback | None = None,
         audit_jsonl_path: Path | None = None,
         tracer: AgentGuardTracer | None = None,
-        cost_budget: DailyCostBudget | None = None,
+        cost_budget: DailyCostBudget | SQLiteDailyCostBudget | None = None,
         redact_logs: bool = True,
     ) -> None:
         self.policy = policy

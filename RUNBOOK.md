@@ -1,6 +1,6 @@
 # AgentGuard — Operations Runbook
 
-**Version:** 0.3.0  
+**Version:** 0.4.0  
 **Owner:** Mohamed Gabsi (`@Medgabsi99`)  
 **Audience:** Any engineer operating, updating, monitoring, or troubleshooting AgentGuard.
 
@@ -63,10 +63,10 @@ docker compose down -v
    ```
 3. Commit to `main`, push, and create a semantic version tag:
    ```bash
-   git tag -a v0.3.0 -m "Release v0.3.0"
+   git tag -a v0.4.0 -m "Release v0.4.0"
    git push origin main --tags
    ```
-4. `.github/workflows/ci.yml` runs lint, tests, replay gate, `bandit`, `pip-audit`, `gitleaks`, builds & pushes `ghcr.io/<owner>/agentguard:0.3.0`, creates a GitHub Release, and calls `RENDER_DEPLOY_HOOK_URL` (if configured).
+4. `.github/workflows/ci.yml` runs lint, tests, replay gate, adaptive/judge CI gate, `bandit`, `pip-audit`, `gitleaks`, builds & pushes `ghcr.io/<owner>/agentguard:0.4.0`, creates a GitHub Release, and calls `RENDER_DEPLOY_HOOK_URL`.
 
 ---
 
@@ -148,5 +148,5 @@ Measured locally (2026-12-27, single `uvicorn` worker, Windows, SQLite WAL + red
 - [x] Remote GitHub Actions CI + `gitleaks` + Node.js 24 actions verified green on `main` (run `52032332346`, plus `52035125752` on `70ae551`).
 - [x] Docker image build & publish verified green in GHCR CI (`build-and-publish`).
 - [x] Live Render free-tier API deployed at `https://agentguard-firewall-api.onrender.com` (`/health` `200`, `/ready` `200` with `judge_configured: true`, unauth `/v1/evaluate` `401`).
-- [ ] Configure `RENDER_DEPLOY_HOOK_URL` GitHub Actions secret for automatic tag-triggered deploys.
+- [x] `RENDER_DEPLOY_HOOK_URL` GitHub Actions secret configured for automatic tag-triggered deploys.
 - [ ] Switch repository visibility to `PUBLIC` when ready for recruiters.

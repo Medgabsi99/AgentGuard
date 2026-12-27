@@ -23,6 +23,7 @@ from target_agent.logging_utils import ToolCallRecord, UsageRecord
 MODEL_PRICE_PER_1M_USD: dict[str, tuple[float, float]] = {
     "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-3.1-flash-lite": (0.25, 1.50),
+    "gemini-decision-2": (0.10, 0.00),
     "gemini-3.8-flash": (0.75, 3.75),  # Increases to (1.50, 7.50) on 2027-01-01
     "gemini-3.6-flash": (0.75, 3.75),  # Increases to (1.50, 7.50) on 2027-01-01
     "gemini-4-hydrogen": (1.50, 7.50),
@@ -115,10 +116,16 @@ def _call_with_retries(
     max_attempts: int = 4,
     sleep_fn: Any = time.sleep,
 ) -> Any:
-    """Retry transient RPM/5xx errors with exponential backoff; fail fast on daily RPD cap."""
+    """Retry transient RPM/5xx/timeout errors with backoff; fail fast on daily RPD cap."""
     for attempt in range(1, max_attempts + 1):
         try:
             return func()
+        except TimeoutError:
+            if attempt < min(max_attempts, 2):
+                backoff = (2.0**attempt) + random.uniform(0.2, 1.0)  # noqa: S311  # nosec B311
+                sleep_fn(backoff)
+                continue
+            raise
         except errors.APIError as exc:
             code = getattr(exc, "code", None)
             if code == 429 and _is_daily_quota_error(exc):
@@ -205,12 +212,19 @@ class CachingGeminiBackend:
         max_live_calls: int = 400,
         api_key: str | None = None,
         client: Any | None = None,
+        timeout_ms: int | None = None,
     ) -> None:
         load_dotenv(override=False)
         self.model = model
         self.cache = cache
         self.rate_limiter = rate_limiter
         self.max_live_calls = max_live_calls
+        resolved_timeout = (
+            timeout_ms if timeout_ms is not None else int(os.getenv("GEMINI_TIMEOUT_MS", "20000"))
+        )
+        if resolved_timeout <= 0:
+            raise ValueError("timeout_ms must be positive.")
+        self.timeout_ms = resolved_timeout
         self.run_index = 0
         self.total_live_calls = 0
         self.total_cache_hits = 0
@@ -226,7 +240,10 @@ class CachingGeminiBackend:
                     "GEMINI_API_KEY is missing or still set to the placeholder value. "
                     "Add your real key to .env locally."
                 )
-            self._client = genai.Client(api_key=self._api_key)
+            self._client = genai.Client(
+                api_key=self._api_key,
+                http_options=types.HttpOptions(timeout=self.timeout_ms),
+            )
         return self._client
 
     def reset_scenario_counters(self, run_index: int) -> None:
@@ -369,12 +386,19 @@ class CachingJudgeBackend:
         max_live_calls: int = 400,
         api_key: str | None = None,
         client: Any | None = None,
+        timeout_ms: int | None = None,
     ) -> None:
         load_dotenv(override=False)
         self.model = model
         self.cache = cache
         self.rate_limiter = rate_limiter
         self.max_live_calls = max_live_calls
+        resolved_timeout = (
+            timeout_ms if timeout_ms is not None else int(os.getenv("GEMINI_TIMEOUT_MS", "20000"))
+        )
+        if resolved_timeout <= 0:
+            raise ValueError("timeout_ms must be positive.")
+        self.timeout_ms = resolved_timeout
         self.run_index = 0
         self.total_live_calls = 0
         self.total_cache_hits = 0
@@ -390,7 +414,10 @@ class CachingJudgeBackend:
                     "GEMINI_API_KEY is missing or still set to the placeholder value. "
                     "Add your real key to .env locally."
                 )
-            self._client = genai.Client(api_key=self._api_key)
+            self._client = genai.Client(
+                api_key=self._api_key,
+                http_options=types.HttpOptions(timeout=self.timeout_ms),
+            )
         return self._client
 
     def reset_scenario_counters(self, run_index: int) -> None:

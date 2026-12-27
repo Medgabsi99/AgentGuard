@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agentguard.config import AppSettings
 from agentguard.firewall import DEFAULT_POLICY_PATH, AgentGuard
+from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
 from agentguard.layers.llm_judge import GeminiJudgeBackend, JudgeBackend
 from agentguard.log_store import LogDatabase
 from agentguard.models import AuditEntry, DecisionAction, LayerName, SessionState
@@ -22,6 +23,8 @@ from agentguard.observability.tracing import AgentGuardTracer
 from agentguard.security import (
     ClientRateLimiter,
     DailyCostBudget,
+    SQLiteDailyCostBudget,
+    SQLiteRateLimiter,
     verify_secret_token,
 )
 
@@ -128,7 +131,7 @@ class HealthResponse(BaseModel):
 
     status: str
     service: str = "agentguard"
-    version: str = "0.3.0"
+    version: str = "0.4.0"
     env: str = "dev"
     demo_mode: bool = False
 
@@ -167,6 +170,13 @@ def _persist_audit_event(
             logger.warning("Remote log-db forward failed: %s", type(exc).__name__)
 
 
+def build_judge_backend(model: str, *, timeout_ms: int) -> JudgeBackend:
+    """Select the Decisions API backend for ``gemini-decision-*`` or JSON LLM otherwise."""
+    if model.startswith("gemini-decision-"):
+        return GeminiDecisionsJudgeBackend(model=model, timeout_ms=timeout_ms)
+    return GeminiJudgeBackend(model=model, timeout_ms=timeout_ms)
+
+
 def create_app(
     *,
     policy_path: Path | None = None,
@@ -179,6 +189,7 @@ def create_app(
     audit_log_path: Path | None = None,
     otel_log_path: Path | None = None,
     log_db_path: Path | None = None,
+    limits_db_path: Path | None = None,
     log_db_url: str | None = None,
     enable_json_logs: bool = False,
 ) -> FastAPI:
@@ -202,6 +213,8 @@ def create_app(
         overrides["otel_log_path"] = otel_log_path
     if log_db_path is not None:
         overrides["log_db_path"] = log_db_path
+    if limits_db_path is not None:
+        overrides["limits_db_path"] = limits_db_path
     if log_db_url is not None:
         overrides["log_db_url"] = log_db_url
 
@@ -216,8 +229,16 @@ def create_app(
             "until an API key is configured."
         )
 
-    limiter = ClientRateLimiter(rpm=settings.api_rpm)
-    cost_budget = DailyCostBudget(max_daily_cost_usd=settings.daily_cost_cap_usd)
+    limiter: ClientRateLimiter | SQLiteRateLimiter
+    cost_budget: DailyCostBudget | SQLiteDailyCostBudget
+    if settings.limits_db_path is not None:
+        limiter = SQLiteRateLimiter(settings.limits_db_path, rpm=settings.api_rpm)
+        cost_budget = SQLiteDailyCostBudget(
+            settings.limits_db_path, max_daily_cost_usd=settings.daily_cost_cap_usd
+        )
+    else:
+        limiter = ClientRateLimiter(rpm=settings.api_rpm)
+        cost_budget = DailyCostBudget(max_daily_cost_usd=settings.daily_cost_cap_usd)
     metrics = MetricsRegistry(
         error_rate_threshold=settings.error_rate_alert_threshold,
         cost_ratio_threshold=settings.cost_alert_threshold_ratio,
@@ -234,9 +255,11 @@ def create_app(
         "your_gemini_api_key_here",
     }:
         try:
-            resolved_judge = GeminiJudgeBackend(model=settings.judge_model)
+            resolved_judge = build_judge_backend(
+                settings.judge_model, timeout_ms=settings.gemini_timeout_ms
+            )
         except Exception:
-            logger.warning("GeminiJudgeBackend failed to initialize; judge unavailable.")
+            logger.warning("Judge backend failed to initialize; judge unavailable.")
             resolved_judge = None
 
     effective_policy = (
@@ -253,7 +276,7 @@ def create_app(
 
     app = FastAPI(
         title="AgentGuard Firewall API",
-        version="0.3.0",
+        version="0.4.0",
         docs_url="/docs" if settings.app_env != "production" else None,
         redoc_url=None,
     )
@@ -327,6 +350,8 @@ def create_app(
                 "ready": ready,
                 "policy_loaded": effective_policy.is_file(),
                 "judge_configured": resolved_judge is not None,
+                "judge_model": getattr(resolved_judge, "model", None),
+                "shared_limits_sqlite": settings.limits_db_path is not None,
                 "demo_mode": settings.demo_mode,
                 "notice": (
                     "SYNTHETIC DEMO ONLY - never submit real secrets or personal data."

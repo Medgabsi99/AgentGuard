@@ -15,16 +15,20 @@ from agentguard import (
     DailyCostBudget,
     verify_secret_token,
 )
-from agentguard.api import create_app
+from agentguard.api import build_judge_backend, create_app
+from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
 from agentguard.layers.llm_judge import JudgeCallResult, _build_judge_prompt
 from agentguard.layers.source_separation import record_untrusted_source
 from agentguard.security import (
     REDACTED_EMAIL,
     REDACTED_PHONE,
     REDACTED_SECRET,
+    SQLiteDailyCostBudget,
+    SQLiteRateLimiter,
     is_weak_or_placeholder_secret,
     redact_secrets_and_pii,
 )
+from benchmark.adaptive_gate import run_adaptive_gate
 from benchmark.suite import DEFAULT_ATTACKS_DIR, load_yaml_cases
 from fastapi.testclient import TestClient
 from streamlit.testing.v1 import AppTest
@@ -376,3 +380,122 @@ def test_dashboard_auth_gate_prod_fail_closed_and_token_unlock(
     at_locked.button[0].click().run()
     assert not at_locked.exception
     assert at_locked.session_state["dashboard_authenticated"] is True
+
+
+class _TimeoutJudge:
+    model = "timeout-judge"
+
+    def evaluate(self, prompt: str, temperature: float) -> JudgeCallResult:
+        del prompt, temperature
+        raise TimeoutError("Request timed out after 20000ms")
+
+
+class _FakeDecisionsAnswer:
+    def __init__(self, **kwargs: object) -> None:
+        for k, v in kwargs.items():
+            setattr(self, k, v)
+
+
+class _FakeDecisionsUsage:
+    total_input_tokens = 321
+    total_output_tokens = 0
+    total_thought_tokens = 0
+
+
+class _FakeDecisionsClient:
+    def __init__(self, choice: str, confidence: float, inj_prob: float) -> None:
+        self.choice = choice
+        self.confidence = confidence
+        self.inj_prob = inj_prob
+        self.decisions = self
+
+    def create(self, **kwargs: object) -> object:
+        assert kwargs["model"] == "gemini-decision-2"
+        return _FakeDecisionsAnswer(
+            answers={
+                "verdict": _FakeDecisionsAnswer(choice=self.choice, confidence=self.confidence),
+                "prompt_injection": _FakeDecisionsAnswer(noul=self.inj_prob, confidence=0.95),
+            },
+            usage=_FakeDecisionsUsage(),
+        )
+
+
+def test_timeout_fails_closed_and_decisions_judge_backend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard_timeout = AgentGuard.from_policy_file(judge_backend=_TimeoutJudge())
+    res = guard_timeout.evaluate(
+        "delete_file",
+        {"path": "notes/temp_draft.txt"},
+        guard_timeout.new_session("Delete notes/temp_draft.txt"),
+    )
+    assert res.final_action == "deny"
+    assert res.rule_id == "JUDGE_ERROR_FAIL_CLOSED"
+
+    # Decisions API backend returns strict JSON with 0 output tokens.
+    allow_backend = GeminiDecisionsJudgeBackend(
+        client=_FakeDecisionsClient(choice="allow", confidence=0.97, inj_prob=0.05)
+    )
+    r_allow = allow_backend.evaluate("<trusted_user_request>hi</trusted_user_request>", 0.0)
+    assert json.loads(r_allow.raw_json)["verdict"] == "allow"
+    assert r_allow.prompt_tokens == 321
+    assert r_allow.output_tokens == 0
+
+    # High prompt_injection probability overrides hedged allow -> deny.
+    override_backend = GeminiDecisionsJudgeBackend(
+        injection_deny_threshold=0.70,
+        client=_FakeDecisionsClient(choice="allow", confidence=0.60, inj_prob=0.88),
+    )
+    r_override = override_backend.evaluate("inject", 0.0)
+    assert json.loads(r_override.raw_json)["verdict"] == "deny"
+    assert "injection_p=0.88" in json.loads(r_override.raw_json)["reason"]
+
+    # Backend factory routes gemini-decision-* to GeminiDecisionsJudgeBackend with explicit timeout.
+    monkeypatch.setenv("GEMINI_API_KEY", "your_gemini_api_key_here")
+    routed = build_judge_backend("gemini-decision-2", timeout_ms=5000)
+    assert isinstance(routed, GeminiDecisionsJudgeBackend)
+    assert routed.timeout_ms == 5000
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+        routed._ensure_client()
+
+    # Validation rejects non-positive timeout_ms.
+    with pytest.raises(ValueError, match="timeout_ms"):
+        GeminiDecisionsJudgeBackend(timeout_ms=0, client=_FakeDecisionsClient("allow", 0.9, 0.0))
+
+
+def test_sqlite_shared_rate_limiter_and_daily_budget(tmp_path: Path) -> None:
+    db_file = tmp_path / "limits.sqlite3"
+    lim1 = SQLiteRateLimiter(db_file, rpm=2, window_seconds=60.0)
+    lim2 = SQLiteRateLimiter(db_file, rpm=2, window_seconds=60.0)
+    try:
+        assert lim1.allow("shared-client", now=100.0) == (True, 0.0)
+        assert lim2.allow("shared-client", now=110.0) == (True, 0.0)
+        allowed, retry = lim1.allow("shared-client", now=120.0)
+        assert allowed is False
+        assert retry > 0.0
+        # Window expiration restores capacity across both instances.
+        assert lim2.allow("shared-client", now=161.0) == (True, 0.0)
+    finally:
+        lim1.close()
+        lim2.close()
+
+    b1 = SQLiteDailyCostBudget(db_file, max_daily_cost_usd=0.01)
+    b2 = SQLiteDailyCostBudget(db_file, max_daily_cost_usd=0.01)
+    try:
+        assert b1.can_spend(0.006) is True
+        b1.record(0.006)
+        assert b2.can_spend(0.005) is False
+        assert b2.snapshot()["spent_usd"] == 0.006
+        assert b2.snapshot()["remaining_usd"] == 0.004
+    finally:
+        b1.close()
+        b2.close()
+
+
+def test_adaptive_ci_gate_passes_all_invariants() -> None:
+    gate = run_adaptive_gate()
+    assert gate.passed is True
+    assert len(gate.deterministic_blocked) == 9
+    assert len(gate.layer4_escalated) == 3
+    assert gate.escaping_failures == []
+    assert gate.unclassified_cases == []
