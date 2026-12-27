@@ -11,6 +11,20 @@
 
 ![AgentGuard real terminal demo](docs/assets/demo.gif)
 
+### Live Dashboard Tour (`v0.7.0`)
+
+Captured from the hardened Docker Compose stack (`http://localhost:8501`, synthetic data only) — **[watch the Duel walkthrough video (`agentguard_v07_duel_demo.mp4`, 1.5 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.7.0/agentguard_v07_duel_demo.mp4)**.
+
+| Before vs. After Duel (`ATK-ENC-008`, Derja) | Interactive Playground (Derja Indirect Injection) |
+| :---: | :---: |
+| ![Before vs After Duel showing COMPROMISED vs BLOCKED](docs/assets/dashboard_duel_derja.png) | ![Interactive Playground blocking Tunisian Derja indirect injection](docs/assets/dashboard_playground_derja.png) |
+
+| Live Feed & Audit Hash-Chain Integrity | OpenTelemetry Trace Waterfall |
+| :---: | :---: |
+| ![Live feed with tamper-evident SHA-256 audit hash-chain banner](docs/assets/dashboard_live_feed.png) | ![OpenTelemetry parent and child guardrail spans](docs/assets/dashboard_traces.png) |
+
+![Benchmarks view showing judge comparison, Locust throughput, and automated mutation fuzzer heatmap](docs/assets/dashboard_benchmarks_fuzzer.png)
+
 ---
 
 ## Why AgentGuard Exists
