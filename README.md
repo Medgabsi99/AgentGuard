@@ -13,7 +13,10 @@
 
 ### Live Dashboard Tour (`v0.7.0`)
 
-Captured from the hardened Docker Compose stack (`http://localhost:8501`, synthetic data only) — **[watch the Duel walkthrough video (`agentguard_v07_duel_demo.mp4`, 1.5 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.7.0/agentguard_v07_duel_demo.mp4)**.
+Captured from the hardened Docker Compose stack (`http://localhost:8501`, synthetic data only) — watch the walkthrough videos:
+- **[Full Tour Part 1 (`agentguard_v07_full_tour_part1.mp4`, 3.6 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.7.0/agentguard_v07_full_tour_part1.mp4)** — Live feed + hash chain, Duel (`ATK-EXF-001` & `ATK-ENC-008`), Playground (Derja), OTel Traces, Benchmarks.
+- **[Full Tour Part 2 (`agentguard_v07_full_tour_part2_fuzzer_roc.mp4`, 0.5 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.7.0/agentguard_v07_full_tour_part2_fuzzer_roc.mp4)** — Judge showdown, Mutation Fuzzer heatmap (`55/60`), Decision 2 ROC curve.
+- **[Short Duel Highlight (`agentguard_v07_duel_demo.mp4`, 1.5 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.7.0/agentguard_v07_duel_demo.mp4)** — Quick side-by-side `COMPROMISED` vs `BLOCKED` replay.
 
 | Before vs. After Duel (`ATK-ENC-008`, Derja) | Interactive Playground (Derja Indirect Injection) |
 | :---: | :---: |
