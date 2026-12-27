@@ -3,6 +3,12 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.2] - 2026-12-27
+
+### Added
+- **Browser-friendly API landing page (`agentguard/landing.py`, `agentguard/api.py`):** `GET /` now uses HTTP content negotiation (`Accept` header) — browsers receive a self-contained, zero-JS, CSP-hardened HTML landing page (`v0.7.2`, live status, verified KPIs, 5-layer architecture, endpoint table, links to GitHub & demo video), while API callers and healthchecks keep receiving JSON.
+- **Streamlit Community Cloud readiness (`dashboard/requirements.txt`):** pinned runtime dependencies next to `dashboard/app.py` (matching `uv.lock` versions) so Streamlit Community Cloud installs `streamlit==1.69.0`, `pandas==3.1.2`, and `opentelemetry-*` automatically without changing root `pyproject.toml`.
+
 ## [0.7.1] - 2026-12-27
 
 ### Fixed & Polished

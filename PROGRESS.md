@@ -1,8 +1,8 @@
 # AgentGuard — Project Progress
 
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
-**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.7.1 COMPLETE: POLISH, DOCKER DUEL FIX, DOCS SYNC, DEMO VIDEOS**)  
-**Priority milestone:** **AgentGuard v0.7.1** (private GitHub repo, `55/60` deterministic mutation fuzzer + SVG heatmap, real 70-sample `gemini-decision-2` ROC calibration, SHA-256/HMAC audit hash chain CLI, `/metrics/prom`, Streamlit Before/After Duel view bundled in Docker, 3 clean Release demo MP4s).
+**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.7.2 PUBLIC: HTML LANDING PAGE, STREAMLIT CLOUD READY, DEMO VIDEOS**)  
+**Priority milestone:** **AgentGuard v0.7.2** (public GitHub repo `Medgabsi99/AgentGuard`, CSP-hardened `GET /` landing page on Render Free, `dashboard/requirements.txt` for Streamlit Community Cloud, `55/60` mutation fuzzer + heatmap, 70-sample `gemini-decision-2` ROC calibration, SHA-256/HMAC audit hash chain CLI, `/metrics/prom`, 3 clean Release demo MP4s).
 
 ## Completed
 

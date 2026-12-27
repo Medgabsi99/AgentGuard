@@ -9,12 +9,13 @@ from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agentguard.config import AppSettings
 from agentguard.distributed import PostgresLogStore, RedisDailyCostBudget, RedisRateLimiter
 from agentguard.firewall import DEFAULT_POLICY_PATH, AgentGuard
+from agentguard.landing import LANDING_SECURITY_HEADERS, prefers_html, render_landing_html
 from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
 from agentguard.layers.hybrid_judge import HybridCascadeJudgeBackend
 from agentguard.layers.llm_judge import GeminiJudgeBackend, JudgeBackend
@@ -133,7 +134,7 @@ class HealthResponse(BaseModel):
 
     status: str
     service: str = "agentguard"
-    version: str = "0.7.1"
+    version: str = "0.7.2"
     env: str = "dev"
     demo_mode: bool = False
 
@@ -307,7 +308,7 @@ def create_app(
 
     app = FastAPI(
         title="AgentGuard Firewall API",
-        version="0.7.1",
+        version="0.7.2",
         docs_url="/docs" if settings.app_env != "production" else None,
         redoc_url=None,
     )
@@ -352,7 +353,16 @@ def create_app(
         return client_id
 
     @app.get("/", response_model=HealthResponse)
-    def root() -> HealthResponse:
+    def root(request: Request) -> HealthResponse | HTMLResponse:
+        if prefers_html(request.headers.get("accept", "")):
+            page = render_landing_html(
+                service_name=settings.service_name,
+                version="0.7.2",
+                app_env=settings.app_env,
+                demo_mode=settings.demo_mode,
+                judge_model=getattr(resolved_judge, "model", None),
+            )
+            return HTMLResponse(content=page, headers=LANDING_SECURITY_HEADERS)
         return HealthResponse(
             status="ok",
             service=settings.service_name,
