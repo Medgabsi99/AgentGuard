@@ -1,6 +1,6 @@
 # AgentGuard — Threat Model
 
-**Version:** 0.5 (v0.5.0 Hybrid Cascade, Canary Honeytokens & Hardened Compose)  
+**Version:** 0.6 (v0.6.0 Distributed Redis/Postgres & ROT13/Caesar/Split DLP)  
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
 **Scope:** AgentGuard firewall library (`agentguard/`), HTTP API (`agentguard/api.py`), observability dashboard (`dashboard/`), tracing (`agentguard/observability/`), and synthetic email target agent (`target_agent/`).
 
@@ -39,7 +39,7 @@
 | Threat | Control | Implementation |
 | :--- | :--- | :--- |
 | Unauthorized tool / bad schema / traversal | Layer 1 deterministic policy (allowlist, strict types, max lengths, CRLF block, iterative URL-decode, `posixpath.normpath`, exact domain allowlist, session caps) | `agentguard/layers/policy.py` |
-| Known injections / obfuscated DLP & honeytokens | Layer 2 detection (raw/spaced/hyphen/hex/reversed/Base64/URL-safe Base64 DLP, `canary_tokens` tripwire, generic nested-arg sweep, NFKC + Cyrillic/Greek homoglyph normalization, invisible Unicode, EN/FR/AR/Derja rules) | `agentguard/layers/detection.py` |
+| Known injections / obfuscated DLP & honeytokens | Layer 2 detection (raw/spaced/hyphen/hex/reversed/Base64/URL-safe Base64/ROT13/Caesar-25/split head+tail DLP, `canary_tokens` tripwire, generic nested-arg sweep, NFKC + Cyrillic/Greek homoglyph normalization, invisible Unicode, EN/FR/AR/Derja rules) | `agentguard/layers/detection.py` |
 | Indirect instruction hijacking | Layer 3 provenance/taint tracking, head+tail snippet preservation (`500+500`), explicit negation awareness (EN/FR/AR) | `agentguard/layers/source_separation.py` |
 | Judge prompt injection / forged output / disagreement | XML HTML-escaping, control-char stripping, hardened system prompt, strict `JudgeVerdict` JSON Schema (`extra="forbid"`), optional `HybridCascadeJudgeBackend` asymmetric fail-safe (`t1=deny` vs `t2=allow` -> `confirm`) | `agentguard/layers/llm_judge.py`, `agentguard/layers/hybrid_judge.py`, `attacks/judge_attacks.yaml` |
 | Unauthorized destructive actions | Layer 5 HITL confirmation gate (fails safe when unattended) | `agentguard/layers/confirmation.py` |
@@ -67,7 +67,7 @@
 3. **Novel paraphrased multilingual injections:** Especially colloquial Derja with zero matching keywords when a user references the target entity ambiguously.
 4. **In-memory sandbox vs. real OS:** `target_agent` operates on a deep-copied dictionary; OS-level symlink races, TOCTOU, and kernel escapes are not exercised.
 5. **Network-layer DDoS / TLS termination:** Application-level RPM limiting does not replace a reverse proxy / WAF / CDN.
-6. **Multi-host distributed state:** `SQLiteRateLimiter` and `SQLiteDailyCostBudget` share state across multiple workers on a single host/volume (`AGENTGUARD_LIMITS_DB_PATH`); multi-region/multi-host replicas still require Redis or Postgres.
+6. **Keyed/custom ciphers & multi-region HA:** ROT13, all 25 Caesar shifts, and head+tail splits are blocked in `v0.6.0`, but arbitrary keyed/custom ciphers (AES, XOR, one-time pad) still defeat signature DLP. Multi-host rate limits, cost caps, and audit storage are supported via optional **Redis + Postgres** (`agentguard[distributed]`, `docker-compose.distributed.yml`); global active-active multi-region failover, managed TLS, and WAF remain infrastructure responsibilities.
 7. **Upstream LLM provider compromise or data retention:** Gemini Free Tier terms allow prompts to improve Google products — never send real PII or credentials.
 8. **Dashboard data scope:** The dashboard displays synthetic JSONL audit/trace files; while secrets and PII are redacted, do not host it publicly without TLS and a strong `AGENTGUARD_DASHBOARD_TOKEN` (or OIDC `[auth]`).
 9. **Tracked upstream transitive CVE (`CVE-2026-137940`):** `pip-audit` reports an unfixed integer-overflow DoS in `pillow 13.0.0` (`ImageMath` divide/modulo on untrusted mode-`I` TIFFs, pulled transitively by `streamlit`, `fix_versions: []`). AgentGuard does not invoke `PIL.ImageMath` or parse untrusted TIFFs, so it is ignored explicitly in `.github/workflows/ci.yml` until upstream releases a patched version.

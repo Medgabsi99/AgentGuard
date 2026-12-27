@@ -54,7 +54,7 @@ class AgentGuard:
         confirm_callback: ConfirmCallback | None = None,
         audit_jsonl_path: Path | None = None,
         tracer: AgentGuardTracer | None = None,
-        cost_budget: DailyCostBudget | SQLiteDailyCostBudget | None = None,
+        cost_budget: DailyCostBudget | SQLiteDailyCostBudget | Any | None = None,
         redact_logs: bool = True,
     ) -> None:
         self.policy = policy

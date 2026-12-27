@@ -3,6 +3,21 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-27
+
+### Added (Distributed Redis/Postgres Backends, ROT13/Caesar/Split DLP)
+- **Distributed multi-host backends (`agentguard/distributed.py`, optional extra `agentguard[distributed]`):**
+  - `RedisRateLimiter` (atomic Lua sliding-window RPM) and `RedisDailyCostBudget` (atomic Lua UTC daily spend cap with 48h TTL) enabled via `AGENTGUARD_REDIS_URL`.
+  - `PostgresLogStore` (auto-initialized `audit_events` JSONB schema with secret/PII redaction before every `INSERT`) enabled via `AGENTGUARD_POSTGRES_DSN`.
+  - Added `docker-compose.distributed.yml` running `redis:7-alpine`, `postgres:16-alpine`, `log-db` (Postgres), and **2 independent `firewall-api` replicas** sharing global Redis rate limits/budgets and Postgres audit logs.
+  - Added `limits_backend` and `log_store_backend` to `GET /ready`.
+- **ROT13 / Caesar / cross-field split-secret DLP (`agentguard/layers/detection.py`):**
+  - Blocks `ATK-RED-006` (`DET_SECRET_DLP_ROT13`), all 25 Caesar shifts (`DET_SECRET_DLP_CAESAR`), canary ROT13/Caesar/split (`DET_CANARY_TOKEN_*`), and split-with-prose head+tail leaks across `subject` and `body` (`DET_SECRET_DLP_SPLIT`, `ATK-RED-013`).
+  - Adaptive red-team bypass rate reduced from **`42.9%` (`6/14`, v0.1) -> `14.3%` (`2/14`, v0.2) -> `7.1%` (`1/14`, v0.6)** on `gemini-3.1-flash-lite` (`ATK-RED-009` remains the single honest residual; keyed/custom ciphers like AES/XOR remain fundamentally outside signature DLP).
+
+### Fixed
+- **Docker read-only dashboard mount bug (`OSError: [Errno 30] Read-only file system: '/data/audit.jsonl'`):** `dashboard/data.py` now detects read-only mounts via `resolve_writable_log_path(...)`, writes interactive simulations/Playground logs cleanly to `/tmp/agentguard_demo/` while keeping `/data:ro` least-privilege intact, and merges both real + simulated streams into Live feed and Traces.
+
 ## [0.5.0] - 2026-12-27
 
 ### Added (Hybrid Cascade Judge, Canary Tripwires, Playground UI & Docker Hardening)

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentguard"
-version = "0.5.0"
+version = "0.6.0"
 description = "Layered security firewall for tool-calling AI agents with reproducible attack benchmarks."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -50,6 +50,10 @@ api = [
     "fastapi>=0.115",
     "httpx>=0.28",
     "uvicorn>=0.34",
+]
+distributed = [
+    "psycopg[binary]>=3.2",
+    "redis>=5.2",
 ]
 observability = [
     "opentelemetry-api>=1.28",

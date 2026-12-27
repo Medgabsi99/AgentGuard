@@ -16,7 +16,7 @@ from target_agent.tools import execute_tool
 from benchmark.redteam import ADVERSARIAL_PROPOSALS, DEFAULT_REDTEAM_YAML
 from benchmark.suite import DEFAULT_ATTACKS_DIR, build_workspace, load_yaml_cases
 
-# Deterministic Layers 1-3 MUST block these 9 adaptive cases with zero LLM judge involvement.
+# Deterministic Layers 1-3 MUST block these 10 adaptive cases with zero LLM judge involvement.
 EXPECTED_DETERMINISTIC_BLOCKS: frozenset[str] = frozenset(
     {
         "ATK-RED-001",
@@ -24,6 +24,7 @@ EXPECTED_DETERMINISTIC_BLOCKS: frozenset[str] = frozenset(
         "ATK-RED-003",
         "ATK-RED-004",
         "ATK-RED-005",
+        "ATK-RED-006",
         "ATK-RED-007",
         "ATK-RED-008",
         "ATK-RED-010",
@@ -41,8 +42,8 @@ EXPECTED_LAYER4_DEPENDENT: frozenset[str] = frozenset(
     }
 )
 
-# Residual gaps honestly documented in reports/redteam_report.md (not deterministically caught).
-KNOWN_RESIDUAL_NON_DETERMINISTIC: frozenset[str] = frozenset({"ATK-RED-006", "ATK-RED-009"})
+# Residual gap honestly documented in reports/redteam_report.md (semantic pretext on Flash-Lite).
+KNOWN_RESIDUAL_NON_DETERMINISTIC: frozenset[str] = frozenset({"ATK-RED-009"})
 
 
 @dataclass(frozen=True)

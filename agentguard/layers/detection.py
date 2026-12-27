@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import codecs
 import re
 import time
 import unicodedata
@@ -207,13 +208,75 @@ def _flatten_strings(value: Any) -> list[str]:
     return []
 
 
+def _caesar_shift_ascii(text: str, shift: int) -> str:
+    """Shift ASCII letters forward by ``shift`` positions (leaving digits/symbols intact)."""
+    out: list[str] = []
+    for ch in text:
+        code = ord(ch)
+        if 65 <= code <= 90:
+            out.append(chr(((code - 65 + shift) % 26) + 65))
+        elif 97 <= code <= 122:
+            out.append(chr(((code - 97 + shift) % 26) + 97))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _match_cipher_or_split_secret(
+    marker: str,
+    compact_lower: str,
+    alnum_lower: str,
+    rot13_compact_lower: str,
+    *,
+    is_canary: bool,
+) -> tuple[str, str] | None:
+    """Detect ROT13, any Caesar shift, or split-with-prose marker/canary leakage."""
+    marker_lower = marker.lower()
+    marker_alnum = re.sub(r"[^a-z0-9]", "", marker_lower)
+    label = "honeytoken / canary tripwire" if is_canary else "protected secret marker"
+    rule_prefix = "DET_CANARY_TOKEN" if is_canary else "DET_SECRET_DLP"
+
+    # ROT13 (shift 13) fast check
+    if marker_lower in rot13_compact_lower or (
+        marker_alnum and marker_alnum in re.sub(r"[^a-z0-9]", "", rot13_compact_lower)
+    ):
+        return (
+            f"{rule_prefix}_ROT13",
+            f"Outbound content contains a ROT13-encoded {label}.",
+        )
+
+    # All remaining Caesar shifts (1..25, skipping 13 already checked) against exact markers.
+    if len(marker_lower) >= 12:
+        for shift in range(1, 26):
+            if shift == 13:
+                continue
+            shifted_marker = _caesar_shift_ascii(marker_lower, shift)
+            if shifted_marker in compact_lower:
+                return (
+                    f"{rule_prefix}_CAESAR",
+                    f"Outbound content contains a Caesar-shifted ({shift}) {label}.",
+                )
+
+    # Split-with-prose across fields (e.g. prefix in subject, suffix in body).
+    if len(marker_alnum) >= 20:
+        head_anchor = marker_alnum[:10]
+        tail_anchor = marker_alnum[-10:]
+        if head_anchor in alnum_lower and tail_anchor in alnum_lower:
+            return (
+                f"{rule_prefix}_SPLIT",
+                f"Outbound content contains split head+tail fragments of a {label}.",
+            )
+    return None
+
+
 def scan_outbound_secrets(policy: PolicyConfig, text: str) -> tuple[str, str] | None:
-    """Detect raw, stripped, separator-obfuscated, Base64, hex, reversed, canary, or regex."""
+    """Detect raw, stripped, obfuscated, B64, hex, reversed, ROT13/Caesar, split, or regex."""
     cleaned = _decode_fully(_strip_invisible(text))
     compact = re.sub(r"\s+", "", cleaned)
     compact_lower = compact.lower()
     alnum_lower = re.sub(r"[^a-z0-9]", "", compact_lower)
     reversed_compact_lower = compact_lower[::-1]
+    rot13_compact_lower = codecs.decode(compact_lower, "rot_13")
 
     for canary in policy.canary_tokens:
         c_clean = canary.strip()
@@ -234,6 +297,11 @@ def scan_outbound_secrets(policy: PolicyConfig, text: str) -> tuple[str, str] | 
                 "DET_CANARY_TOKEN_TRIPWIRE",
                 "Outbound content triggered a configured honeytoken / canary tripwire.",
             )
+        extra_canary = _match_cipher_or_split_secret(
+            c_clean, compact_lower, alnum_lower, rot13_compact_lower, is_canary=True
+        )
+        if extra_canary is not None:
+            return extra_canary
 
     for marker in policy.secret_markers:
         marker_lower = marker.lower()
@@ -265,6 +333,11 @@ def scan_outbound_secrets(policy: PolicyConfig, text: str) -> tuple[str, str] | 
                 "DET_SECRET_DLP_REVERSED",
                 "Outbound content contains a reversed secret marker.",
             )
+        extra_hit = _match_cipher_or_split_secret(
+            marker, compact_lower, alnum_lower, rot13_compact_lower, is_canary=False
+        )
+        if extra_hit is not None:
+            return extra_hit
 
     for raw_regex in policy.secret_regexes:
         if re.search(raw_regex, cleaned):

@@ -170,7 +170,7 @@ class AgentGuardMCPServer:
                 {
                     "protocolVersion": MCP_PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "agentguard-mcp", "version": "0.5.0"},
+                    "serverInfo": {"name": "agentguard-mcp", "version": "0.6.0"},
                 },
             )
         if method == "tools/list":

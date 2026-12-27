@@ -1,6 +1,6 @@
 # AgentGuard — Operations Runbook
 
-**Version:** 0.5.0  
+**Version:** 0.6.0  
 **Owner:** Mohamed Gabsi (`@Medgabsi99`)  
 **Audience:** Any engineer operating, updating, monitoring, or troubleshooting AgentGuard.
 
@@ -38,6 +38,14 @@ cp deploy/env/dev.env.example .env
 docker compose up --build -d
 docker compose ps
 ```
+### Option C — Distributed Multi-Replica Stack (Redis + Postgres)
+Services: `redis` (`redis:7-alpine`), `postgres` (`postgres:16-alpine`), `log-db` (Postgres-backed), `firewall-api-1` (`8010`), `firewall-api-2` (`8011`).
+```bash
+docker compose -f docker-compose.distributed.yml up --build -d
+uv run python scripts/e2e_distributed_smoke.py
+docker compose -f docker-compose.distributed.yml down -v
+```
+
 Stop (preserving log volume):
 ```bash
 docker compose down

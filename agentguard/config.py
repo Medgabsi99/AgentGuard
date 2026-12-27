@@ -39,6 +39,8 @@ class AppSettings(BaseModel):
     otel_log_path: Path = DEFAULT_OTEL_LOG_PATH
     log_db_path: Path = Path("reports/runs/logs.sqlite3")
     limits_db_path: Path | None = None
+    redis_url: str = ""
+    postgres_dsn: str = ""
     log_db_url: str = ""
     firewall_api_url: str = ""
     target_model: str = "gemini-3.5-flash-lite"
@@ -83,6 +85,8 @@ class AppSettings(BaseModel):
                 if os.getenv("AGENTGUARD_LIMITS_DB_PATH", "").strip()
                 else None
             ),
+            "redis_url": os.getenv("AGENTGUARD_REDIS_URL", "").strip(),
+            "postgres_dsn": os.getenv("AGENTGUARD_POSTGRES_DSN", "").strip(),
             "log_db_url": os.getenv("AGENTGUARD_LOG_DB_URL", "").strip(),
             "firewall_api_url": os.getenv("AGENTGUARD_API_URL", "").strip(),
             "target_model": os.getenv("TARGET_MODEL", "gemini-3.5-flash-lite").strip(),

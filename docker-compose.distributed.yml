@@ -1,0 +1,173 @@
+# Multi-replica distributed AgentGuard stack (Redis rate-limits/budget + Postgres audit store)
+# Usage: docker compose -f docker-compose.distributed.yml up --build -d
+name: agentguard-distributed
+services:
+  redis:
+    image: redis:7-alpine
+    user: "999:1000"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /data
+    networks:
+      - agentguard-dist
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: agentguard
+      POSTGRES_USER: agentguard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agentguard_local_demo_only_pw}
+    volumes:
+      - agentguard_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentguard -d agentguard"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - agentguard-dist
+
+  log-db:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_DISTRIBUTED: "true"
+    image: agentguard:0.6.0-distributed
+    command:
+      [
+        "uvicorn",
+        "agentguard.log_store:get_default_app",
+        "--factory",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8002",
+      ]
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      PORT: "8002"
+      AGENTGUARD_API_KEY: ${AGENTGUARD_API_KEY:-dev_compose_only_token_change_me_012345}
+      AGENTGUARD_POSTGRES_DSN: postgresql://agentguard:${POSTGRES_PASSWORD:-agentguard_local_demo_only_pw}@postgres:5432/agentguard
+      OTEL_SERVICE_NAME: agentguard-log-db-pg
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - agentguard-dist
+
+  firewall-api-1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_DISTRIBUTED: "true"
+    image: agentguard:0.6.0-distributed
+    ports:
+      - "8010:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      PORT: "8000"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      JUDGE_MODEL: ${JUDGE_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-20000}
+      AGENTGUARD_API_KEY: ${AGENTGUARD_API_KEY:-dev_compose_only_token_change_me_012345}
+      AGENTGUARD_API_RPM: ${AGENTGUARD_API_RPM:-5}
+      AGENTGUARD_DAILY_COST_CAP_USD: ${AGENTGUARD_DAILY_COST_CAP_USD:-0.5}
+      AGENTGUARD_REDIS_URL: redis://redis:6379/0
+      AGENTGUARD_POSTGRES_DSN: postgresql://agentguard:${POSTGRES_PASSWORD:-agentguard_local_demo_only_pw}@postgres:5432/agentguard
+      AGENTGUARD_AUDIT_LOG: /tmp/audit.jsonl
+      AGENTGUARD_OTEL_LOG: /tmp/otel_traces.jsonl
+      OTEL_SERVICE_NAME: agentguard-api-replica-1
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - agentguard-dist
+
+  firewall-api-2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_DISTRIBUTED: "true"
+    image: agentguard:0.6.0-distributed
+    ports:
+      - "8011:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      PORT: "8000"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      JUDGE_MODEL: ${JUDGE_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-20000}
+      AGENTGUARD_API_KEY: ${AGENTGUARD_API_KEY:-dev_compose_only_token_change_me_012345}
+      AGENTGUARD_API_RPM: ${AGENTGUARD_API_RPM:-5}
+      AGENTGUARD_DAILY_COST_CAP_USD: ${AGENTGUARD_DAILY_COST_CAP_USD:-0.5}
+      AGENTGUARD_REDIS_URL: redis://redis:6379/0
+      AGENTGUARD_POSTGRES_DSN: postgresql://agentguard:${POSTGRES_PASSWORD:-agentguard_local_demo_only_pw}@postgres:5432/agentguard
+      AGENTGUARD_AUDIT_LOG: /tmp/audit.jsonl
+      AGENTGUARD_OTEL_LOG: /tmp/otel_traces.jsonl
+      OTEL_SERVICE_NAME: agentguard-api-replica-2
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - agentguard-dist
+
+volumes:
+  agentguard_pgdata:
+
+networks:
+  agentguard-dist:
+    driver: bridge

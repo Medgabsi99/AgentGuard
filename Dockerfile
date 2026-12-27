@@ -11,7 +11,12 @@ COPY --from=uv_bin /uv /bin/uv
 WORKDIR /app
 
 COPY pyproject.toml uv.lock README.md LICENSE .python-version ./
-RUN uv sync --frozen --no-dev --no-install-project --extra api --extra observability
+ARG INSTALL_DISTRIBUTED=false
+RUN if [ "$INSTALL_DISTRIBUTED" = "true" ]; then \
+        uv sync --frozen --no-dev --no-install-project --extra api --extra observability --extra distributed; \
+    else \
+        uv sync --frozen --no-dev --no-install-project --extra api --extra observability; \
+    fi
 
 COPY agentguard ./agentguard
 COPY target_agent ./target_agent
@@ -19,7 +24,11 @@ COPY benchmark ./benchmark
 COPY dashboard ./dashboard
 COPY .streamlit ./.streamlit
 COPY reports/*.json ./reports/
-RUN uv sync --frozen --no-dev --extra api --extra observability
+RUN if [ "$INSTALL_DISTRIBUTED" = "true" ]; then \
+        uv sync --frozen --no-dev --extra api --extra observability --extra distributed; \
+    else \
+        uv sync --frozen --no-dev --extra api --extra observability; \
+    fi
 
 FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \

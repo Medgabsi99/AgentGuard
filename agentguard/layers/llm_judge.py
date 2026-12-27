@@ -226,7 +226,7 @@ def check_llm_judge(
     session: SessionState,
     backend: JudgeBackend | None,
     *,
-    cost_budget: DailyCostBudget | SQLiteDailyCostBudget | None = None,
+    cost_budget: DailyCostBudget | SQLiteDailyCostBudget | Any | None = None,
 ) -> GuardDecision:
     """Evaluate sensitive or flagged tool calls with differentiated failure modes."""
     start = time.perf_counter()

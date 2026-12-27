@@ -12,6 +12,7 @@ from agentguard.security import is_weak_or_placeholder_secret, verify_secret_tok
 from dotenv import load_dotenv
 
 from dashboard.data import (
+    DEFAULT_DEMO_FALLBACK_DIR,
     DEMO_SCENARIOS,
     audit_to_dataframe,
     build_layer_action_table,
@@ -22,6 +23,7 @@ from dashboard.data import (
     load_audit_entries,
     load_json_report,
     load_otel_spans,
+    resolve_writable_log_path,
     run_synthetic_demo_event,
     seed_synthetic_demo_batch,
 )
@@ -213,14 +215,22 @@ with st.sidebar:
         width="stretch",
         key="btn_simulate_one",
     ):
+        target_audit, used_fallback = resolve_writable_log_path(
+            Path(audit_log_input), "audit.jsonl"
+        )
         audit = run_synthetic_demo_event(
             audit_path=Path(audit_log_input),
             otel_path=Path(otel_log_input),
             scenario=SCENARIO_BY_LABEL[selected_label],
         )
+        ro_note = (
+            f" *(read-only log mount; saved to `{target_audit.as_posix()}`)*"
+            if used_fallback
+            else ""
+        )
         st.session_state.last_sim_message = (
             f"Simulated `{audit.tool_name}` -> **{audit.final_action.upper()}** "
-            f"at `{audit.deciding_layer}` (trace `{audit.trace_id or 'none'}`)"
+            f"at `{audit.deciding_layer}` (trace `{audit.trace_id or 'none'}`){ro_note}"
         )
 
     if st.button(
@@ -229,8 +239,18 @@ with st.sidebar:
         width="stretch",
         key="btn_seed_batch",
     ):
+        target_audit, used_fallback = resolve_writable_log_path(
+            Path(audit_log_input), "audit.jsonl"
+        )
         count = seed_synthetic_demo_batch(Path(audit_log_input), Path(otel_log_input))
-        st.session_state.last_sim_message = f"Added {count} synthetic decisions and OTel traces."
+        ro_note = (
+            f" *(read-only log mount; saved to `{target_audit.as_posix()}`)*"
+            if used_fallback
+            else ""
+        )
+        st.session_state.last_sim_message = (
+            f"Added {count} synthetic decisions and OTel traces.{ro_note}"
+        )
 
     if st.session_state.last_sim_message:
         st.info(st.session_state.last_sim_message, title="Last simulation")
@@ -263,6 +283,8 @@ with st.sidebar:
 
 audit_path = Path(audit_log_input)
 otel_path = Path(otel_log_input)
+demo_audit_fallback = DEFAULT_DEMO_FALLBACK_DIR / "audit.jsonl"
+demo_otel_fallback = DEFAULT_DEMO_FALLBACK_DIR / "otel_traces.jsonl"
 
 st.title("AgentGuard observability", icon=":material/shield:", anchor=False)
 if os.getenv("DEMO_MODE", "true").strip().lower() in {"1", "true", "yes", "on"}:
@@ -294,7 +316,7 @@ view = st.segmented_control(
 
 @st.fragment(run_every=_refresh_interval_seconds(refresh_choice or "Off"))
 def render_live_feed() -> None:
-    entries = load_audit_entries(audit_path)
+    entries = load_audit_entries(audit_path, extra_path=demo_audit_fallback)
     df_all = audit_to_dataframe(entries)
 
     if df_all.empty:
@@ -467,7 +489,7 @@ def render_live_feed() -> None:
 
 
 def render_traces_view() -> None:
-    spans = load_otel_spans(otel_path)
+    spans = load_otel_spans(otel_path, extra_path=demo_otel_fallback)
     grouped = group_spans_by_trace(spans)
     if not grouped:
         st.info(

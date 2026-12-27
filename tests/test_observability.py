@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from agentguard import AgentGuard, AgentGuardTracer
 from agentguard.layers.llm_judge import JudgeCallResult
 from agentguard.observability.tracing import (
@@ -199,3 +200,56 @@ def test_playground_helper_canary_tripwire() -> None:
     assert audit.final_action == "deny"
     assert audit.rule_id == "DET_CANARY_TOKEN_TRIPWIRE"
     assert len(rows) >= 2
+
+
+def test_dashboard_read_only_mount_falls_back_cleanly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dashboard import data as dash_data
+
+    fallback_dir = tmp_path / "fallback_demo"
+    monkeypatch.setattr(dash_data, "DEFAULT_DEMO_FALLBACK_DIR", fallback_dir)
+
+    ro_audit = tmp_path / "ro_data" / "audit.jsonl"
+    ro_otel = tmp_path / "ro_data" / "otel_traces.jsonl"
+    ro_audit.parent.mkdir(parents=True, exist_ok=True)
+    ro_audit.write_text(
+        json.dumps(
+            {
+                "timestamp_utc": "2026-12-27T01:00:00+00:00",
+                "tool_name": "list_files",
+                "final_action": "allow",
+                "deciding_layer": "policy",
+                "reason": "real event",
+                "total_duration_ms": 0.1,
+                "total_cost_usd": 0.0,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    real_open = Path.open
+
+    def _fail_append(self: Path, mode: str = "r", *args: object, **kwargs: object) -> object:
+        if "a" in mode and "ro_data" in str(self):
+            raise OSError(30, "Read-only file system")
+        return real_open(self, mode, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "open", _fail_append)
+
+    resolved, used_fallback = dash_data.resolve_writable_log_path(ro_audit, "audit.jsonl")
+    assert used_fallback is True
+    assert resolved == fallback_dir / "audit.jsonl"
+
+    # Simulate event writes to fallback without crashing and merges with real ro_audit entries.
+    entry = dash_data.run_synthetic_demo_event(
+        audit_path=ro_audit,
+        otel_path=ro_otel,
+        scenario=DEMO_SCENARIOS[2],
+    )
+    assert entry.final_action == "deny"
+    merged = dash_data.load_audit_entries(ro_audit, extra_path=fallback_dir / "audit.jsonl")
+    assert len(merged) == 2
+    assert {m["tool_name"] for m in merged} == {"list_files", "read_file"}

@@ -162,6 +162,12 @@ def build_redteam_and_judges_svg(
         ("v0.1 unpatched\n(14 adaptive)", rt_before["bypass_rate"], RED, "6/14"),
         ("v0.2 hardened\n(14 adaptive)", rt_after["bypass_rate"], AMBER, "2/14"),
         (
+            "v0.6 hardened\n(14 adaptive)",
+            _load("redteam_v06_results.json")["bypass_rate"],
+            BLUE,
+            f"{_load('redteam_v06_results.json')['bypassed_count']}/14",
+        ),
+        (
             "Direct judge\n(6 EN/FR/AR)",
             jdg_probe["bypassed"] / jdg_probe["total"],
             GREEN,
@@ -170,8 +176,8 @@ def build_redteam_and_judges_svg(
     ]
     ly0, lph = 120, 175
     for idx, (lbl, rate, col, ratio) in enumerate(rt_items):
-        bx = 68 + idx * 124
-        bw = 74
+        bx = 48 + idx * 96
+        bw = 62
         bh = max(4.0, float(rate) * lph)
         by = ly0 + lph - bh
         parts.append(

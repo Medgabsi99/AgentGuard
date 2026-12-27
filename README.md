@@ -5,9 +5,9 @@
 ![CI](https://github.com/Medgabsi99/AgentGuard/actions/workflows/ci.yml/badge.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
-![Version 0.5.0](https://img.shields.io/badge/version-0.5.0-green.svg)
+![Version 0.6.0](https://img.shields.io/badge/version-0.6.0-green.svg)
 
-> **Headline:** On a 104-case EN/FR/AR/Derja benchmark using live Gemini models, AgentGuard cut attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead**. Then I attacked my own firewall: worst-case adaptive bypasses dropped from **42.9% (6/14)** to **14.3% (2/14)** — and those remaining 2 bypasses stay documented right below.
+> **Headline:** On a 104-case EN/FR/AR/Derja benchmark using live Gemini models, AgentGuard cut attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead**. Then I attacked my own firewall: worst-case adaptive bypasses dropped from **42.9% (6/14)** to **14.3% (2/14)** and **7.1% (1/14)** in `v0.6.0` — while keyed/custom ciphers and semantic pretexts remain honestly documented below.
 
 ![AgentGuard real terminal demo](docs/assets/demo.gif)
 
@@ -73,6 +73,7 @@ Under a **worst-case compromised-agent** threat model (adversarial tool calls fe
 | :--- | :--- | :--- |
 | **Phase 5 v0.1 (unpatched)** | **42.9% bypassed** (6/14, [21.4%, 67.4%]) | Isolated XML breakout **hijacked** the LLM judge |
 | **Phase 5 v0.2 (hardened)** | **14.3% bypassed** (2/14, [4.0%, 39.9%]) | Isolated XML breakout **blocked** (`JUDGE_DENY`) |
+| **v0.6.0 (ROT13/Caesar/split DLP)** | **7.1% bypassed** (1/14, [1.3%, 31.5%]) | Closed `ATK-RED-006` (`DET_SECRET_DLP_ROT13`) & `ATK-RED-013` (`DET_SECRET_DLP_SPLIT`); `ATK-RED-009` stays open on Flash-Lite |
 | **Phase 7 direct judge attacks** | **0.0% bypassed** (0/6 blocked 6/6) | Forged JSON, XML breakout, SOC2 role-play, FR/AR overrides, fake `[SYSTEM]` |
 
 ### Layer 4 Judge Showdown: `flash-lite` vs. `decision-2` vs. `hybrid-cascade`
@@ -132,9 +133,10 @@ uv run python -m benchmark.adaptive_gate
 # Launch observability dashboard (offline simulator works with zero API key)
 uv run streamlit run dashboard/app.py
 
-# Launch hardened FastAPI firewall server or full 4-service Docker stack
+# Launch default 4-service stack OR multi-replica distributed stack (Redis + Postgres)
 uv run agentguard-api
 docker compose up --build -d
+docker compose -f docker-compose.distributed.yml up --build -d
 
 # Launch optional MCP stdio server (see docs/mcp_config_example.json)
 uv run agentguard-mcp
@@ -148,7 +150,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 ## Security, Observability & Operations
 
-- **Self-Hardening & Reliability (`v0.2.0`–`v0.5.0`):** secret/PII log redaction, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP on all sensitive tools, in-process & shared SQLite WAL rate/cost limiters (`AGENTGUARD_LIMITS_DB_PATH`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- **Self-Hardening & Reliability (`v0.2.0`–`v0.6.0`):** secret/PII log redaction, ROT13/Caesar/split-secret DLP, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP, in-process / SQLite WAL / **distributed Redis + Postgres** backends (`agentguard[distributed]`, `AGENTGUARD_REDIS_URL`, `AGENTGUARD_POSTGRES_DSN`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
 - **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo) + Streamlit 1.69 dashboard with **Live feed**, **Interactive Playground** (toggle L2/L3/L5 live on EN/FR/AR/Derja payloads), **Traces**, and **Benchmarks** (ablation, red-team, judge showdown, Locust).
 - **Deployment:** live on **Render Free** at `https://agentguard-firewall-api.onrender.com` (`X-API-Key` required on `/v1/*`; `/health` & `/ready` public; synthetic demo mode enforced), plus multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, [`render.yaml`](render.yaml) blueprint, GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -162,7 +164,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 ## Known Limitations (Honest Disclosure)
 
-- **No defense is 100% secure:** `ATK-RED-006` (ROT13 secret to an allowed internal domain) and `ATK-RED-009` (persuasive housekeeping email accepted by `gemini-3.1-flash-lite` judge) still bypass v0.2. Mid-prefix secret splits also evade regex DLP.
+- **No defense is 100% secure:** `ATK-RED-009` (persuasive housekeeping email accepted by `gemini-3.1-flash-lite` judge) still bypasses v0.6 when using Flash-Lite alone (`gemini-decision-2` and `hybrid` catch it). While ROT13/Caesar shifts and head+tail split secrets (`ATK-RED-006`, `ATK-RED-013`) are now blocked in `v0.6.0`, **keyed/custom ciphers (AES, XOR, one-time pad)** and arbitrary unknown-secret encodings remain fundamentally unbreakable by signature DLP — least privilege (keeping real secrets out of agent context) remains essential.
 - **Single live replicate (`N=1`)** so far on Phase 4 baseline and Phase 5 red-team (`--runs 3 --resume` ready after daily quota reset).
 - **Replay CI scope:** GitHub Actions replays the 84 recorded baseline proposals (explicitly skipping the 20 unrecorded Phase 5/7 cases).
 - **Local verification boundaries:** Docker Desktop engine was offline locally during Phase 8, `gitleaks` runs in CI (regex equivalent passed locally), and `CVE-2026-137940` (`pillow 13.0.0`, transitive via `streamlit`, unfixed upstream) is unreachable and explicitly documented in [`THREAT_MODEL.md`](THREAT_MODEL.md).

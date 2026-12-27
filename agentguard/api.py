@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agentguard.config import AppSettings
+from agentguard.distributed import PostgresLogStore, RedisDailyCostBudget, RedisRateLimiter
 from agentguard.firewall import DEFAULT_POLICY_PATH, AgentGuard
 from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
 from agentguard.layers.hybrid_judge import HybridCascadeJudgeBackend
@@ -132,7 +133,7 @@ class HealthResponse(BaseModel):
 
     status: str
     service: str = "agentguard"
-    version: str = "0.5.0"
+    version: str = "0.6.0"
     env: str = "dev"
     demo_mode: bool = False
 
@@ -148,7 +149,7 @@ def _resolve_client_id(request: Request, x_client_id: str | None) -> str:
 def _persist_audit_event(
     audit: AuditEntry,
     *,
-    local_store: LogDatabase | None,
+    local_store: LogDatabase | PostgresLogStore | None,
     log_db_url: str,
     api_key: str,
 ) -> None:
@@ -194,6 +195,8 @@ def create_app(
     otel_log_path: Path | None = None,
     log_db_path: Path | None = None,
     limits_db_path: Path | None = None,
+    redis_url: str | None = None,
+    postgres_dsn: str | None = None,
     log_db_url: str | None = None,
     enable_json_logs: bool = False,
 ) -> FastAPI:
@@ -219,6 +222,10 @@ def create_app(
         overrides["log_db_path"] = log_db_path
     if limits_db_path is not None:
         overrides["limits_db_path"] = limits_db_path
+    if redis_url is not None:
+        overrides["redis_url"] = redis_url
+    if postgres_dsn is not None:
+        overrides["postgres_dsn"] = postgres_dsn
     if log_db_url is not None:
         overrides["log_db_url"] = log_db_url
 
@@ -233,16 +240,25 @@ def create_app(
             "until an API key is configured."
         )
 
-    limiter: ClientRateLimiter | SQLiteRateLimiter
-    cost_budget: DailyCostBudget | SQLiteDailyCostBudget
-    if settings.limits_db_path is not None:
+    limiter: ClientRateLimiter | SQLiteRateLimiter | RedisRateLimiter
+    cost_budget: DailyCostBudget | SQLiteDailyCostBudget | RedisDailyCostBudget
+    limits_backend: str
+    if settings.redis_url:
+        limiter = RedisRateLimiter(settings.redis_url, rpm=settings.api_rpm)
+        cost_budget = RedisDailyCostBudget(
+            settings.redis_url, max_daily_cost_usd=settings.daily_cost_cap_usd
+        )
+        limits_backend = "redis"
+    elif settings.limits_db_path is not None:
         limiter = SQLiteRateLimiter(settings.limits_db_path, rpm=settings.api_rpm)
         cost_budget = SQLiteDailyCostBudget(
             settings.limits_db_path, max_daily_cost_usd=settings.daily_cost_cap_usd
         )
+        limits_backend = "sqlite"
     else:
         limiter = ClientRateLimiter(rpm=settings.api_rpm)
         cost_budget = DailyCostBudget(max_daily_cost_usd=settings.daily_cost_cap_usd)
+        limits_backend = "memory"
     metrics = MetricsRegistry(
         error_rate_threshold=settings.error_rate_alert_threshold,
         cost_ratio_threshold=settings.cost_alert_threshold_ratio,
@@ -251,7 +267,16 @@ def create_app(
         jsonl_path=settings.otel_log_path,
         service_name=settings.service_name,
     )
-    local_store = LogDatabase(settings.log_db_path) if not settings.log_db_url else None
+    local_store: LogDatabase | PostgresLogStore | None
+    if settings.log_db_url:
+        local_store = None
+        log_store_backend = "remote_http"
+    elif settings.postgres_dsn:
+        local_store = PostgresLogStore(settings.postgres_dsn)
+        log_store_backend = "postgres"
+    else:
+        local_store = LogDatabase(settings.log_db_path)
+        log_store_backend = "sqlite"
 
     resolved_judge = judge_backend
     if resolved_judge is None and os.getenv("GEMINI_API_KEY", "").strip() not in {
@@ -280,7 +305,7 @@ def create_app(
 
     app = FastAPI(
         title="AgentGuard Firewall API",
-        version="0.5.0",
+        version="0.6.0",
         docs_url="/docs" if settings.app_env != "production" else None,
         redoc_url=None,
     )
@@ -355,7 +380,9 @@ def create_app(
                 "policy_loaded": effective_policy.is_file(),
                 "judge_configured": resolved_judge is not None,
                 "judge_model": getattr(resolved_judge, "model", None),
-                "shared_limits_sqlite": settings.limits_db_path is not None,
+                "shared_limits_sqlite": limits_backend == "sqlite",
+                "limits_backend": limits_backend,
+                "log_store_backend": log_store_backend,
                 "demo_mode": settings.demo_mode,
                 "notice": (
                     "SYNTHETIC DEMO ONLY - never submit real secrets or personal data."

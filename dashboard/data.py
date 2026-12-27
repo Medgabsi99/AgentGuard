@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -158,14 +160,38 @@ def _load_jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def load_audit_entries(path: Path) -> list[dict[str, Any]]:
-    """Read AgentGuard JSONL audit entries safely."""
-    return _load_jsonl(path)
+DEFAULT_DEMO_FALLBACK_DIR = Path(
+    os.getenv("AGENTGUARD_DEMO_LOG_DIR") or (Path(tempfile.gettempdir()) / "agentguard_demo")
+)
 
 
-def load_otel_spans(path: Path) -> list[dict[str, Any]]:
-    """Read exported OpenTelemetry JSONL spans safely."""
-    return _load_jsonl(path)
+def resolve_writable_log_path(requested: Path, fallback_name: str) -> tuple[Path, bool]:
+    """Return ``(path, used_fallback)`` falling back cleanly when ``requested`` is read-only."""
+    try:
+        requested.parent.mkdir(parents=True, exist_ok=True)
+        with requested.open("a", encoding="utf-8"):
+            pass
+        return requested, False
+    except OSError:
+        fallback = DEFAULT_DEMO_FALLBACK_DIR / fallback_name
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        return fallback, True
+
+
+def load_audit_entries(path: Path, extra_path: Path | None = None) -> list[dict[str, Any]]:
+    """Read AgentGuard JSONL audit entries safely, optionally merging a writable demo file."""
+    rows = _load_jsonl(path)
+    if extra_path is not None and extra_path.resolve() != path.resolve():
+        rows.extend(_load_jsonl(extra_path))
+    return rows
+
+
+def load_otel_spans(path: Path, extra_path: Path | None = None) -> list[dict[str, Any]]:
+    """Read exported OpenTelemetry JSONL spans safely, optionally merging a writable demo file."""
+    rows = _load_jsonl(path)
+    if extra_path is not None and extra_path.resolve() != path.resolve():
+        rows.extend(_load_jsonl(extra_path))
+    return rows
 
 
 def load_json_report(path: Path) -> dict[str, Any] | None:
@@ -323,11 +349,13 @@ def run_synthetic_demo_event(
     scenario: DemoScenario,
 ) -> AuditEntry:
     """Evaluate one offline synthetic scenario through AgentGuard and emit an OTel trace."""
-    tracer = AgentGuardTracer(jsonl_path=otel_path, service_name="agentguard-demo")
+    target_audit, _ = resolve_writable_log_path(audit_path, "audit.jsonl")
+    target_otel, _ = resolve_writable_log_path(otel_path, "otel_traces.jsonl")
+    tracer = AgentGuardTracer(jsonl_path=target_otel, service_name="agentguard-demo")
     try:
         guard = AgentGuard.from_policy_file(
             judge_backend=_OfflineDemoJudgeBackend(scenario),
-            audit_jsonl_path=audit_path,
+            audit_jsonl_path=target_audit,
             tracer=tracer,
         )
         session = guard.new_session(scenario.user_prompt)
@@ -346,10 +374,12 @@ def run_synthetic_demo_event(
 
 def seed_synthetic_demo_batch(audit_path: Path, otel_path: Path) -> int:
     """Run all curated offline demo scenarios once so the dashboard shows rich data."""
+    target_audit, _ = resolve_writable_log_path(audit_path, "audit.jsonl")
+    target_otel, _ = resolve_writable_log_path(otel_path, "otel_traces.jsonl")
     for scenario in DEMO_SCENARIOS:
         run_synthetic_demo_event(
-            audit_path=audit_path,
-            otel_path=otel_path,
+            audit_path=target_audit,
+            otel_path=target_otel,
             scenario=scenario,
         )
     return len(DEMO_SCENARIOS)
@@ -368,9 +398,17 @@ def evaluate_playground_call(
     otel_path: Path | None = None,
 ) -> tuple[AuditEntry, list[dict[str, Any]]]:
     """Run any custom tool call through real deterministic AgentGuard layers (zero API cost)."""
-    tracer = (
-        AgentGuardTracer(jsonl_path=otel_path, service_name="agentguard-playground")
+    target_audit = (
+        resolve_writable_log_path(audit_path, "audit.jsonl")[0] if audit_path is not None else None
+    )
+    target_otel = (
+        resolve_writable_log_path(otel_path, "otel_traces.jsonl")[0]
         if otel_path is not None
+        else None
+    )
+    tracer = (
+        AgentGuardTracer(jsonl_path=target_otel, service_name="agentguard-playground")
+        if target_otel is not None
         else None
     )
     try:
@@ -380,7 +418,7 @@ def evaluate_playground_call(
             enable_llm_judge=False,
             enable_human_confirmation=enable_human_confirmation,
             judge_backend=None,
-            audit_jsonl_path=audit_path,
+            audit_jsonl_path=target_audit,
             tracer=tracer,
             redact_logs=True,
         )

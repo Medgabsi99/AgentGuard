@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentguard.config import AppSettings
+from agentguard.distributed import PostgresLogStore
 from agentguard.monitoring import configure_json_logging
 from agentguard.security import redact_secrets_and_pii, verify_secret_token
 
@@ -137,11 +138,13 @@ def create_log_db_app(settings: AppSettings | None = None) -> FastAPI:
     cfg = settings or AppSettings.from_env(service_name="agentguard-log-db")
     cfg.validate_for_startup(require_api_key=True)
     configure_json_logging(cfg.service_name, cfg.log_level)
-    store = LogDatabase(cfg.log_db_path)
+    store: LogDatabase | PostgresLogStore = (
+        PostgresLogStore(cfg.postgres_dsn) if cfg.postgres_dsn else LogDatabase(cfg.log_db_path)
+    )
 
     app = FastAPI(
         title="AgentGuard Log DB Service",
-        version="0.5.0",
+        version="0.6.0",
         docs_url="/docs" if cfg.app_env != "production" else None,
         redoc_url=None,
     )
@@ -156,7 +159,11 @@ def create_log_db_app(settings: AppSettings | None = None) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "agentguard-log-db"}
+        return {
+            "status": "ok",
+            "service": "agentguard-log-db",
+            "backend": "postgres" if cfg.postgres_dsn else "sqlite",
+        }
 
     @app.post("/v1/logs", dependencies=[Depends(_require_auth)])
     def ingest_log(body: LogIngestRequest) -> dict[str, int]:

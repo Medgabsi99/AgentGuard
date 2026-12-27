@@ -1,5 +1,6 @@
 """AgentGuard: layered security firewall for tool-calling AI agents."""
 
+from agentguard.distributed import PostgresLogStore, RedisDailyCostBudget, RedisRateLimiter
 from agentguard.firewall import DEFAULT_POLICY_PATH, AgentGuard, AgentGuardBlockedError
 from agentguard.layers.confirmation import ConfirmCallback, cli_confirm_callback
 from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
@@ -24,7 +25,7 @@ from agentguard.security import (
     verify_secret_token,
 )
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "DEFAULT_POLICY_PATH",
@@ -44,6 +45,9 @@ __all__ = [
     "JudgeVerdict",
     "LayerName",
     "PolicyConfig",
+    "PostgresLogStore",
+    "RedisDailyCostBudget",
+    "RedisRateLimiter",
     "SQLiteDailyCostBudget",
     "SQLiteRateLimiter",
     "SessionState",
