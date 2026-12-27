@@ -20,6 +20,7 @@ dependencies = [
 [package.optional-dependencies]
 api = [
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "uvicorn" },
 ]
 observability = [
@@ -33,7 +34,6 @@ observability = [
 [package.dev-dependencies]
 dev = [
     { name = "bandit" },
-    { name = "httpx" },
     { name = "locust" },
     { name = "pip-audit" },
     { name = "pytest" },
@@ -44,6 +44,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
     { name = "google-genai", specifier = ">=1.0" },
+    { name = "httpx", marker = "extra == 'api'", specifier = ">=0.28" },
     { name = "opentelemetry-api", marker = "extra == 'observability'", specifier = ">=1.28" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'observability'", specifier = ">=1.28" },
     { name = "opentelemetry-sdk", marker = "extra == 'observability'", specifier = ">=1.28" },
@@ -58,7 +59,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "bandit", specifier = ">=1.8" },
-    { name = "httpx", specifier = ">=0.28" },
     { name = "locust", specifier = ">=2.32" },
     { name = "pip-audit", specifier = ">=2.8" },
     { name = "pytest", specifier = ">=8.3" },

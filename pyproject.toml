@@ -48,6 +48,7 @@ agentguard-mcp = "agentguard.mcp_server:main"
 [project.optional-dependencies]
 api = [
     "fastapi>=0.115",
+    "httpx>=0.28",
     "uvicorn>=0.34",
 ]
 observability = [
@@ -61,7 +62,6 @@ observability = [
 [dependency-groups]
 dev = [
     "bandit>=1.8",
-    "httpx>=0.28",
     "locust>=2.32",
     "pip-audit>=2.8",
     "pytest>=8.3",
