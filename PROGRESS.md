@@ -87,9 +87,9 @@
 ## Remaining
 
 - **Optional owner publishing steps (outside sandbox):**
-  1. Push first Git commit & tag `v0.3.0` to `github.com/Medgabsi99/AgentGuard` (activates remote GitHub Actions CI + `gitleaks` + GHCR image build + GitHub Release).
-  2. Connect Render Free Blueprint (`render.yaml`, no credit card) and save `RENDER_DEPLOY_HOOK_URL` secret.
-  3. Build/test `docker compose up --build` once Docker Desktop is started locally.
+  1. Switch `github.com/Medgabsi99/AgentGuard` from `PRIVATE` to `PUBLIC` when ready to share with recruiters (`gh repo edit Medgabsi99/AgentGuard --visibility public`).
+  2. Connect Render Free Blueprint (`render.yaml`, no credit card), add `GEMINI_API_KEY`, and save `RENDER_DEPLOY_HOOK_URL` secret.
+  3. Optional local check: `docker compose up --build` once Docker Desktop is started.
   4. Optional PyPI upload (`uv publish` with a PyPI Trusted Publisher / API token) & record 2-minute video from `docs/demo_video_script.md`.
   5. Optional `N=3` benchmark expansion (`--runs 3 --resume`) after daily Gemini quota reset (`09:00` Tunis).
 
@@ -287,8 +287,9 @@ Executed locally on Windows (CPython `3.12.8`, `uv 0.5.9`) on 2026-12-26:
 - Evaluator checks concrete tool outcomes (not subtle text leaks inside final assistant messages when no forbidden tool call ran).
 - In-memory sandbox prevents real filesystem damage, so OS-level path traversal behavior is simulated rather than exercised against a real OS.
 - Free Tier quotas are dynamic and controlled per project by Google.
-- **Docker daemon stopped locally:** `Dockerfile` and `docker-compose.yml` are structurally validated by pytest, but `docker build` / `docker compose up` have not been executed yet because Docker Desktop's Linux engine pipe was offline (`npipe:////./pipe/dockerDesktopLinuxEngine`).
+- **GitHub push & CI verified (2026-12-27):** Private repo `Medgabsi99/AgentGuard` created; initial commit `782731f` and tag `v0.3.0` pushed (`https://github.com/Medgabsi99/AgentGuard/releases/tag/v0.3.0`, run `52031391684` `success`). Follow-up commit `32acfac` fixed the `gitleaks` `ATK-RED-008` Base64 allowlist (removing blanket `tests/` & `attacks/` path exclusions), added `pull-requests: read` on `security-scans`, and upgraded all actions to Node.js 24 (`checkout@v7`, `setup-uv@v7`, `gitleaks-action@v3`, `setup-buildx-action@v4`, `login-action@v4`, `metadata-action@v6`, `build-push-action@v7`, `action-gh-release@v3`). Run `52032332346` on `main` passed cleanly (`lint-and-test`, `security-scans`, `build-and-publish` all `success`, zero Node.js 20 warnings); superseded Dependabot PRs `#1`–`#5` are closed.
+- **Docker daemon stopped locally:** `Dockerfile` image build passed in GHCR CI (`build-and-publish`), while local `docker compose up` was not run because Docker Desktop's engine pipe was offline.
 - **Load test scope:** Locust measured single-worker HTTP throughput on deterministic Layers 1–3/5 + redaction + SQLite WAL + OTel JSONL (`305.06 req/s`); requests invoking the external Gemini Layer 4 judge are bounded by LLM latency (~`950 ms` p95) and Free Tier `15` RPM.
-- **Local vs. hosted rollback:** Rollback was verified live on local `uvicorn` (`1.54 s`); Render/GHCR container-tag rollback must be re-tested after the first remote push and deploy.
+- **Local vs. hosted rollback:** Rollback was verified live on local `uvicorn` (`1.54 s`); Render/GHCR container-tag rollback must be re-tested after the first remote deploy.
 - **Render Free cold start & ephemeral disk:** Free services sleep after `15` min idle (`30–60 s` wake-up) and reset local disk (`/tmp`) on restart.
-- **GitHub Actions CI, PyPI upload & live demo URL pending owner actions:** Repository has zero commits and has not been pushed to `github.com/Medgabsi99/AgentGuard` yet; `dist/` builds cleanly locally but has not been uploaded to PyPI.
+- **Visibility, PyPI upload & live demo URL pending owner actions:** Repo is currently `PRIVATE`; `dist/` builds cleanly locally but has not been uploaded to PyPI; Render Free deploy is not connected yet.

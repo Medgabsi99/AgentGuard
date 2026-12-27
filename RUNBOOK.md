@@ -144,7 +144,8 @@ Measured locally (2026-12-27, single `uvicorn` worker, Windows, SQLite WAL + red
 - [x] Benchmark & red-team reports up to date with real executed numbers.
 - [x] Zero secrets in working tree (and `.gitleaks.toml` + `.pre-commit-config.yaml` configured).
 - [x] `README.md`, `THREAT_MODEL.md`, `RUNBOOK.md`, `CHANGELOG.md`, and MIT `LICENSE` present.
-- [ ] First Git commit pushed to `github.com/Medgabsi99/AgentGuard` (pending user).
-- [ ] Remote GitHub Actions CI + `gitleaks` run verified green (pending push).
-- [ ] Docker image build verified with Docker Desktop running / GHCR CI (pending daemon / push).
+- [x] First Git commit pushed to `github.com/Medgabsi99/AgentGuard` (`782731f`, tag `v0.3.0` released, currently `PRIVATE`).
+- [x] Remote GitHub Actions CI + `gitleaks` + Node.js 24 actions verified green on `main` (run `52032332346`).
+- [x] Docker image build & publish verified green in GHCR CI (`build-and-publish`).
+- [ ] Switch repository visibility to `PUBLIC` when ready for recruiters.
 - [ ] Public Render free-tier demo deployed & live URL added to `README.md` (pending user account).
