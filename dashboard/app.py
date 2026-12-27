@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
-import pandas as pd
-import streamlit as st
-from agentguard.audit_chain import verify_entries
-from agentguard.security import is_weak_or_placeholder_secret, verify_secret_token
-from dotenv import load_dotenv
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
-from dashboard.data import (
+import pandas as pd  # noqa: E402
+import streamlit as st  # noqa: E402
+from agentguard.audit_chain import verify_entries  # noqa: E402
+from agentguard.security import is_weak_or_placeholder_secret, verify_secret_token  # noqa: E402
+from dotenv import load_dotenv  # noqa: E402
+
+from dashboard.data import (  # noqa: E402
     DEFAULT_DEMO_FALLBACK_DIR,
     DEMO_SCENARIOS,
     audit_to_dataframe,
@@ -41,13 +46,13 @@ st.set_page_config(
 
 DEFAULT_AUDIT_LOG = Path(os.getenv("AGENTGUARD_AUDIT_LOG", "reports/runs/audit.jsonl"))
 DEFAULT_OTEL_LOG = Path(os.getenv("AGENTGUARD_OTEL_LOG", "reports/runs/otel_traces.jsonl"))
-BENCHMARK_JSON = Path("reports/benchmark_results.json")
-REDTEAM_BEFORE_JSON = Path("reports/redteam_before_v01.json")
-REDTEAM_AFTER_JSON = Path("reports/redteam_results.json")
-JUDGE_COMPARISON_JSON = Path("reports/judge_comparison_results.json")
-LOAD_TEST_JSON = Path("reports/load_test_results.json")
-FUZZER_JSON = Path("reports/fuzzer_results.json")
-ROC_JSON = Path("reports/roc_calibration_results.json")
+BENCHMARK_JSON = _REPO_ROOT / "reports" / "benchmark_results.json"
+REDTEAM_BEFORE_JSON = _REPO_ROOT / "reports" / "redteam_before_v01.json"
+REDTEAM_AFTER_JSON = _REPO_ROOT / "reports" / "redteam_results.json"
+JUDGE_COMPARISON_JSON = _REPO_ROOT / "reports" / "judge_comparison_results.json"
+LOAD_TEST_JSON = _REPO_ROOT / "reports" / "load_test_results.json"
+FUZZER_JSON = _REPO_ROOT / "reports" / "fuzzer_results.json"
+ROC_JSON = _REPO_ROOT / "reports" / "roc_calibration_results.json"
 
 PLAYGROUND_PRESETS: dict[str, dict[str, object]] = {
     "Double URL-encoded traversal (L1)": {
@@ -1055,7 +1060,7 @@ def render_benchmarks_view() -> None:
                 border=True,
             )
             st.metric("Honest bypasses", f"{fuzzer_res['bypassed_count']}", border=True)
-        heatmap_svg = Path("docs/assets/fuzzer_heatmap.svg")
+        heatmap_svg = _REPO_ROOT / "docs" / "assets" / "fuzzer_heatmap.svg"
         if heatmap_svg.is_file():
             st.image(
                 str(heatmap_svg),

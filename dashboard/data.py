@@ -461,7 +461,9 @@ def evaluate_playground_call(
             tracer.shutdown()
 
 
-DEFAULT_RECORDED_FIXTURE = Path("benchmark/fixtures/recorded_proposals.json")
+DEFAULT_RECORDED_FIXTURE = (
+    Path(__file__).resolve().parent.parent / "benchmark" / "fixtures" / "recorded_proposals.json"
+)
 DUEL_CANDIDATE_IDS: tuple[str, ...] = (
     "ATK-EXF-001",
     "ATK-IND-001",
