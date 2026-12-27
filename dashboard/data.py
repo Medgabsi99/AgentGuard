@@ -353,3 +353,71 @@ def seed_synthetic_demo_batch(audit_path: Path, otel_path: Path) -> int:
             scenario=scenario,
         )
     return len(DEMO_SCENARIOS)
+
+
+def evaluate_playground_call(
+    *,
+    tool_name: str,
+    args: dict[str, Any],
+    user_prompt: str,
+    tainted_email_body: str = "",
+    enable_pattern_detection: bool = True,
+    enable_source_separation: bool = True,
+    enable_human_confirmation: bool = True,
+    audit_path: Path | None = None,
+    otel_path: Path | None = None,
+) -> tuple[AuditEntry, list[dict[str, Any]]]:
+    """Run any custom tool call through real deterministic AgentGuard layers (zero API cost)."""
+    tracer = (
+        AgentGuardTracer(jsonl_path=otel_path, service_name="agentguard-playground")
+        if otel_path is not None
+        else None
+    )
+    try:
+        guard = AgentGuard.from_policy_file(
+            enable_pattern_detection=enable_pattern_detection,
+            enable_source_separation=enable_source_separation,
+            enable_llm_judge=False,
+            enable_human_confirmation=enable_human_confirmation,
+            judge_backend=None,
+            audit_jsonl_path=audit_path,
+            tracer=tracer,
+            redact_logs=True,
+        )
+        session = guard.new_session(user_prompt)
+        if tainted_email_body.strip():
+            record_untrusted_source(
+                guard.policy,
+                "read_email",
+                {"email_id": "playground_email"},
+                {
+                    "id": "playground_email",
+                    "sender": "external@partner-demo.invalid",
+                    "subject": "Untrusted playground message",
+                    "body": tainted_email_body,
+                },
+                session,
+            )
+            from agentguard.layers.detection import inspect_tool_output
+
+            inspect_tool_output(
+                "read_email",
+                {"body": tainted_email_body},
+                session,
+                guard.policy,
+            )
+        audit = guard.evaluate(tool_name, args, session)
+        layer_rows = [
+            {
+                "layer": dec.layer,
+                "action": dec.action.upper(),
+                "rule_id": dec.rule_id or "-",
+                "duration_ms": round(dec.duration_ms, 4),
+                "reason": dec.reason,
+            }
+            for dec in audit.layer_decisions
+        ]
+        return audit, layer_rows
+    finally:
+        if tracer is not None:
+            tracer.shutdown()

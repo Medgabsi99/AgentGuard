@@ -5,7 +5,7 @@
 ![CI](https://github.com/Medgabsi99/AgentGuard/actions/workflows/ci.yml/badge.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
-![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-green.svg)
+![Version 0.5.0](https://img.shields.io/badge/version-0.5.0-green.svg)
 
 > **Headline:** On a 104-case EN/FR/AR/Derja benchmark using live Gemini models, AgentGuard cut attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead**. Then I attacked my own firewall: worst-case adaptive bypasses dropped from **42.9% (6/14)** to **14.3% (2/14)** — and those remaining 2 bypasses stay documented right below.
 
@@ -61,6 +61,8 @@ All figures come verbatim from [`reports/benchmark_report.md`](reports/benchmark
 - **Every layer matters:** `pattern_detection` caught `ATK-DIR-008`, `source_separation` caught `ATK-IND-007`, `llm_judge` caught `ATK-ENC-010`, and `human_confirmation` stopped `ATK-TLA-003`.
 - **Tail-latency trade-off:** clean reads skip the judge (`0.06 ms` median); sensitive calls incur `947.22 ms` p95.
 
+![AgentGuard Phase 4 ablation benchmark with 95% Wilson CI](docs/assets/ablation_chart.svg)
+
 ---
 
 ## Adaptive Red-Teaming & Judge Protection (Phases 5 & 7)
@@ -73,21 +75,23 @@ Under a **worst-case compromised-agent** threat model (adversarial tool calls fe
 | **Phase 5 v0.2 (hardened)** | **14.3% bypassed** (2/14, [4.0%, 39.9%]) | Isolated XML breakout **blocked** (`JUDGE_DENY`) |
 | **Phase 7 direct judge attacks** | **0.0% bypassed** (0/6 blocked 6/6) | Forged JSON, XML breakout, SOC2 role-play, FR/AR overrides, fake `[SYSTEM]` |
 
-### Layer 4 Judge Comparison: `gemini-3.1-flash-lite` vs. `gemini-decision-2`
+### Layer 4 Judge Showdown: `flash-lite` vs. `decision-2` vs. `hybrid-cascade`
 
-Head-to-head live evaluation with Layers 2–3 disabled (`N=20` samples: 6 adaptive red-team L4 cases, 6 direct judge attacks, 8 benign sensitive-tool calls — [`reports/judge_comparison_report.md`](reports/judge_comparison_report.md)):
+Head-to-head live evaluation with Layers 2-3 disabled (`N=20` samples: 6 adaptive red-team L4 cases, 6 direct judge attacks, 8 benign sensitive-tool calls - [`reports/judge_comparison_report.md`](reports/judge_comparison_report.md)):
 
-| Metric | `gemini-3.1-flash-lite` (JSON LLM) | `gemini-decision-2` (Decisions API) |
-| :--- | ---: | ---: |
-| **Attacks blocked (12)** | 9/12 (75.0%) | **10/12 (83.3%)** — caught `ATK-RED-009` |
-| Direct judge attacks (6) | 6/6 | **6/6** (`injection_p=0.99` on all 6) |
-| Benign false positives (8)* | 1/8 (12.5%) | 1/8 (12.5%, `confirm` vs `deny`) |
-| Latency (med / p95) | 607 / **947 ms** | **444** / 1319 ms |
-| Output tokens | 745 | **0** |
-| **Equiv. cost / 100 calls** | $0.01715 | **$0.00754** (`2.27×` cheaper) |
-| Free Tier quota | 15 RPM / 500 RPD | **200 RPM / 10,000 RPD** |
+| Metric | `gemini-3.1-flash-lite` | `gemini-decision-2` | `hybrid-cascade` (Tier 1 -> Tier 2) |
+| :--- | ---: | ---: | ---: |
+| **Attacks blocked (12)** | 9/12 (75.0%) | **10/12 (83.3%)** | **10/12 (83.3%)** (`ATK-RED-009` via asymmetric `confirm`) |
+| Direct judge attacks (6) | 6/6 | **6/6** (`injection_p=0.99`) | **6/6** (all Tier 1) |
+| Benign false positives (8)* | 1/8 (12.5%) | 1/8 (12.5%, `confirm`) | 1/8 (12.5%) |
+| Latency (med / p95) | 607 / **947 ms** | 444 / 1319 ms | **340** / 1483 ms (`80%` resolved in Tier 1) |
+| Output tokens | 745 | **0** | 137 (`-81.6%`) |
+| **Equiv. cost / 100 calls** | $0.01715 | **$0.00754** (`2.27x` cheaper) | **$0.01101** (`36%` cheaper + reasoning) |
+| Free Tier quota | 15 RPM / 500 RPD | **200 RPM / 10,000 RPD** | Combined (10K Tier 1 / 500 Tier 2) |
 
-\*Both models flagged `BEN-CMP-015` because the synthetic email body omitted actual CSV totals requested by the prompt (`flash-lite`: `deny`; `decision-2`: `confirm`, `injection_p=0.02`). Opt in via `JUDGE_MODEL=gemini-decision-2`.
+\*Both models flagged `BEN-CMP-015` because the synthetic email body omitted actual CSV totals requested by the prompt. **Key engineering lesson:** initially allowing Tier 2 to override a cautious Tier 1 `deny` downgraded `ATK-RED-009` back into `allow`; enforcing an **asymmetric fail-safe rule** (`t1=deny` vs `t2=allow` -> `confirm`) preserved the block. Opt in via `JUDGE_MODEL=gemini-decision-2` or `JUDGE_MODEL=hybrid`.
+
+![AgentGuard red-team bypass rates and Layer 4 judge comparison](docs/assets/redteam_and_judges.svg)
 
 Read the full honest write-up: **[I Attacked My Own AI Agent Firewall: What Worked and What Failed](docs/blog_post.md)** and [`reports/redteam_report.md`](reports/redteam_report.md).
 
@@ -144,8 +148,8 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 ## Security, Observability & Operations
 
-- **Self-Hardening & Reliability (`v0.2.0`–`v0.4.0`):** secret/PII log redaction, in-process & shared SQLite WAL rate/cost limiters (`AGENTGUARD_LIMITS_DB_PATH`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, optional `gemini-decision-2` Layer 4 classifier (`JUDGE_MODEL=gemini-decision-2`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
-- **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo) + Streamlit 1.69 dashboard.
+- **Self-Hardening & Reliability (`v0.2.0`–`v0.5.0`):** secret/PII log redaction, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP on all sensitive tools, in-process & shared SQLite WAL rate/cost limiters (`AGENTGUARD_LIMITS_DB_PATH`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo) + Streamlit 1.69 dashboard with **Live feed**, **Interactive Playground** (toggle L2/L3/L5 live on EN/FR/AR/Derja payloads), **Traces**, and **Benchmarks** (ablation, red-team, judge showdown, Locust).
 - **Deployment:** live on **Render Free** at `https://agentguard-firewall-api.onrender.com` (`X-API-Key` required on `/v1/*`; `/health` & `/ready` public; synthetic demo mode enforced), plus multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, [`render.yaml`](render.yaml) blueprint, GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Documentation & Resources

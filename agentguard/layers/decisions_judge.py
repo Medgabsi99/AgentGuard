@@ -139,6 +139,7 @@ class GeminiDecisionsJudgeBackend:
         prompt_tokens = int(getattr(usage, "total_input_tokens", 0) or 0) if usage else 0
         output_tokens = int(getattr(usage, "total_output_tokens", 0) or 0) if usage else 0
         thinking_tokens = int(getattr(usage, "total_thought_tokens", 0) or 0) if usage else 0
+        exact_cost = round((prompt_tokens * 0.10) / 1_000_000, 8)
 
         return JudgeCallResult(
             raw_json=json.dumps({"verdict": final_verdict, "reason": reason}),
@@ -146,4 +147,5 @@ class GeminiDecisionsJudgeBackend:
             output_tokens=output_tokens,
             thinking_tokens=thinking_tokens,
             latency_ms=latency_ms,
+            exact_cost_usd=exact_cost,
         )

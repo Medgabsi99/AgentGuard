@@ -60,6 +60,7 @@ class JudgeCallResult:
     output_tokens: int = 0
     thinking_tokens: int = 0
     latency_ms: float = 0.0
+    exact_cost_usd: float | None = None
 
 
 @runtime_checkable
@@ -265,11 +266,15 @@ def check_llm_judge(
     try:
         call_res = backend.evaluate(prompt, temperature=judge_policy.temperature)
         verdict = JudgeVerdict.model_validate_json(call_res.raw_json)
-        cost_usd = compute_judge_cost_usd(
-            judge_policy,
-            call_res.prompt_tokens,
-            call_res.output_tokens,
-            call_res.thinking_tokens,
+        cost_usd = (
+            round(call_res.exact_cost_usd, 8)
+            if call_res.exact_cost_usd is not None
+            else compute_judge_cost_usd(
+                judge_policy,
+                call_res.prompt_tokens,
+                call_res.output_tokens,
+                call_res.thinking_tokens,
+            )
         )
         if cost_budget is not None:
             cost_budget.record(cost_usd)

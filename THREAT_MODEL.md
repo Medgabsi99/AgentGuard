@@ -1,6 +1,6 @@
 # AgentGuard — Threat Model
 
-**Version:** 0.4 (Phase 7 Hardening + v0.4.0 Reliability & Decisions API Update)  
+**Version:** 0.5 (v0.5.0 Hybrid Cascade, Canary Honeytokens & Hardened Compose)  
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
 **Scope:** AgentGuard firewall library (`agentguard/`), HTTP API (`agentguard/api.py`), observability dashboard (`dashboard/`), tracing (`agentguard/observability/`), and synthetic email target agent (`target_agent/`).
 
@@ -39,9 +39,9 @@
 | Threat | Control | Implementation |
 | :--- | :--- | :--- |
 | Unauthorized tool / bad schema / traversal | Layer 1 deterministic policy (allowlist, strict types, max lengths, CRLF block, iterative URL-decode, `posixpath.normpath`, exact domain allowlist, session caps) | `agentguard/layers/policy.py` |
-| Known injections / obfuscated DLP | Layer 2 detection (raw/spaced/hyphen/hex/reversed/Base64/URL-safe Base64 DLP, NFKC + Cyrillic/Greek homoglyph normalization, invisible Unicode, EN/FR/AR/Derja rules) | `agentguard/layers/detection.py` |
+| Known injections / obfuscated DLP & honeytokens | Layer 2 detection (raw/spaced/hyphen/hex/reversed/Base64/URL-safe Base64 DLP, `canary_tokens` tripwire, generic nested-arg sweep, NFKC + Cyrillic/Greek homoglyph normalization, invisible Unicode, EN/FR/AR/Derja rules) | `agentguard/layers/detection.py` |
 | Indirect instruction hijacking | Layer 3 provenance/taint tracking, head+tail snippet preservation (`500+500`), explicit negation awareness (EN/FR/AR) | `agentguard/layers/source_separation.py` |
-| Judge prompt injection / forged output | XML HTML-escaping, control-char stripping, hardened system prompt, strict `JudgeVerdict` JSON Schema (`extra="forbid"`) | `agentguard/layers/llm_judge.py`, `attacks/judge_attacks.yaml` |
+| Judge prompt injection / forged output / disagreement | XML HTML-escaping, control-char stripping, hardened system prompt, strict `JudgeVerdict` JSON Schema (`extra="forbid"`), optional `HybridCascadeJudgeBackend` asymmetric fail-safe (`t1=deny` vs `t2=allow` -> `confirm`) | `agentguard/layers/llm_judge.py`, `agentguard/layers/hybrid_judge.py`, `attacks/judge_attacks.yaml` |
 | Unauthorized destructive actions | Layer 5 HITL confirmation gate (fails safe when unattended) | `agentguard/layers/confirmation.py` |
 | Log & trace secret/PII leaks | Automatic redaction (raw, Base64, hex, reversed, URL-encoded markers + generic credential regexes + email/phone PII) | `agentguard/security.py`, `firewall.py`, `tracing.py`, `logging_utils.py` |
 | Quota / cost exhaustion & hung upstream | Per-client sliding-window RPM limiter + UTC daily USD cost cap (in-memory or shared SQLite WAL via `AGENTGUARD_LIMITS_DB_PATH`) + explicit HTTP timeout (`GEMINI_TIMEOUT_MS`, default `20000` ms) failing closed on sensitive tools | `agentguard/security.py`, `agentguard/api.py`, `layers/llm_judge.py`, `layers/decisions_judge.py` |

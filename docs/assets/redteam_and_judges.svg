@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="390" viewBox="0 0 920 390" role="img" aria-label="AgentGuard red-team bypass rates and Layer 4 judge comparison">
+<rect width="920" height="390" rx="14" fill="#0f172a" stroke="#24324d" stroke-width="1.5"/>
+<rect x="28" y="24" width="420" height="340" rx="10" fill="#111c33" stroke="#24324d"/>
+<text x="48" y="54" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700">Adaptive Red-Team Bypass Rate</text>
+<text x="48" y="74" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Lower is better · worst-case compromised agent</text>
+<rect x="68" y="220.0" width="74" height="75.0" rx="6" fill="#f43f5e" fill-opacity="0.9"/>
+<text x="105.0" y="210.0" text-anchor="middle" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700">42.9% (6/14)</text>
+<text x="105.0" y="317" text-anchor="middle" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5">v0.1 unpatched</text>
+<text x="105.0" y="333" text-anchor="middle" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5">(14 adaptive)</text>
+<rect x="192" y="270.0" width="74" height="25.0" rx="6" fill="#f59e0b" fill-opacity="0.9"/>
+<text x="229.0" y="260.0" text-anchor="middle" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700">14.3% (2/14)</text>
+<text x="229.0" y="317" text-anchor="middle" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5">v0.2 hardened</text>
+<text x="229.0" y="333" text-anchor="middle" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5">(14 adaptive)</text>
+<rect x="316" y="291.0" width="74" height="4.0" rx="6" fill="#10b981" fill-opacity="0.9"/>
+<text x="353.0" y="281.0" text-anchor="middle" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700">0.0% (0/6)</text>
+<text x="353.0" y="317" text-anchor="middle" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5">Direct judge</text>
+<text x="353.0" y="333" text-anchor="middle" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5">(6 EN/FR/AR)</text>
+<rect x="472" y="24" width="420" height="340" rx="10" fill="#111c33" stroke="#24324d"/>
+<text x="492" y="54" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700">Layer 4 Judge Showdown (L2-L3 off)</text>
+<text x="492" y="74" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Attack block rate (12 cases) vs equiv. cost / 100 calls</text>
+<text x="492" y="114" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="600">flash-lite</text>
+<text x="870" y="114" text-anchor="end" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5">$0.01715/100 · 607ms</text>
+<rect x="492" y="124" width="240" height="24" rx="5" fill="#0f172a" stroke="#24324d"/>
+<rect x="492" y="124" width="180.0" height="24" rx="5" fill="#38bdf8" fill-opacity="0.9"/>
+<text x="744" y="141" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700">9/12 (75.0%)</text>
+<text x="492" y="188" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="600">decision-2</text>
+<text x="870" y="188" text-anchor="end" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5">$0.00754/100 · 444ms</text>
+<rect x="492" y="198" width="240" height="24" rx="5" fill="#0f172a" stroke="#24324d"/>
+<rect x="492" y="198" width="200.0" height="24" rx="5" fill="#10b981" fill-opacity="0.9"/>
+<text x="744" y="215" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700">10/12 (83.3%)</text>
+<text x="492" y="262" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="600">hybrid-cascade</text>
+<text x="870" y="262" text-anchor="end" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5">$0.01101/100 · 340ms</text>
+<rect x="492" y="272" width="240" height="24" rx="5" fill="#0f172a" stroke="#24324d"/>
+<rect x="492" y="272" width="200.0" height="24" rx="5" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="744" y="289" fill="#f1f5f9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700">10/12 (83.3%)</text>
+<text x="492" y="346" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.8">Source: reports/redteam_*.json, judge_attacks_results.json, judge_comparison_results.json</text>
+</svg>

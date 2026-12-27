@@ -10,7 +10,7 @@ from benchmark.suite import (
     load_yaml_cases,
 )
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "DEFAULT_ATTACKS_DIR",

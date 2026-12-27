@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: agentguard:0.4.0
+    image: agentguard:0.5.0
     command:
       [
         "uvicorn",
@@ -24,6 +24,10 @@ services:
     volumes:
       - agentguard_logs:/data
     read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     tmpfs:
       - /tmp
     healthcheck:
@@ -44,7 +48,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: agentguard:0.4.0
+    image: agentguard:0.5.0
     ports:
       - "8000:8000"
     environment:
@@ -53,10 +57,12 @@ services:
       PORT: "8000"
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       JUDGE_MODEL: ${JUDGE_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-20000}
       AGENTGUARD_API_KEY: ${AGENTGUARD_API_KEY:-dev_compose_only_token_change_me_012345}
       AGENTGUARD_API_RPM: ${AGENTGUARD_API_RPM:-30}
       AGENTGUARD_DAILY_COST_CAP_USD: ${AGENTGUARD_DAILY_COST_CAP_USD:-0.5}
       AGENTGUARD_LOG_DB_URL: http://log-db:8002
+      AGENTGUARD_LIMITS_DB_PATH: /data/limits.sqlite3
       AGENTGUARD_AUDIT_LOG: /data/audit.jsonl
       AGENTGUARD_OTEL_LOG: /data/otel_traces.jsonl
       OTEL_SERVICE_NAME: agentguard-api
@@ -65,6 +71,10 @@ services:
     volumes:
       - agentguard_logs:/data
     read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     tmpfs:
       - /tmp
     depends_on:
@@ -77,7 +87,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: agentguard:0.4.0
+    image: agentguard:0.5.0
     ports:
       - "8001:8001"
     command:
@@ -98,6 +108,10 @@ services:
       AGENTGUARD_API_URL: http://firewall-api:8000
       OTEL_SERVICE_NAME: agentguard-target-agent
     read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     tmpfs:
       - /tmp
     depends_on:
@@ -121,7 +135,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: agentguard:0.4.0
+    image: agentguard:0.5.0
     ports:
       - "8501:8501"
     command:
@@ -144,6 +158,10 @@ services:
     volumes:
       - agentguard_logs:/data:ro
     read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     tmpfs:
       - /tmp
     depends_on:

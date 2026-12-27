@@ -3,6 +3,17 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-27
+
+### Added (Hybrid Cascade Judge, Canary Tripwires, Playground UI & Docker Hardening)
+- **Tiered Layer 4 judge — `HybridCascadeJudgeBackend` (`agentguard/layers/hybrid_judge.py`):** runs `gemini-decision-2` first (Tier 1, zero output tokens) and escalates only ambiguous calls to `gemini-3.1-flash-lite` (Tier 2). Enforces an **asymmetric fail-safe rule**: Tier 2 may never silently downgrade a cautious Tier 1 `deny` into an unattended `allow` (escalates disagreement to `confirm`). Opt in via `JUDGE_MODEL=hybrid` in `agentguard-api` and `agentguard-mcp`.
+- **Exact per-tier cost accounting (`JudgeCallResult.exact_cost_usd`):** prevents `DailyCostBudget` from overcharging `gemini-decision-2` (`$0.10/1M in`) at `gemini-3.1-flash-lite` rates (`$0.25/1M in`).
+- **3-way Layer 4 showdown (`reports/judge_comparison_report.md`):** `hybrid-cascade` matched `gemini-decision-2` at **`10/12` (`83.3%`)** blocked (catching `ATK-RED-009` via asymmetric `confirm`), **`340 ms` median latency** (`1.79x` faster than `flash-lite`), `137` output tokens (`-81.6%`), and **`$0.01101`/100 calls** (`36%` cheaper than `flash-lite`, `80%` resolved in Tier 1).
+- **Canary honeytoken tripwire & generic cross-field DLP (`agentguard/layers/detection.py`, `agentguard/models.py`):** configurable `canary_tokens` (`DET_CANARY_TOKEN_TRIPWIRE` across raw, separator-stripped, Base64, hex, reversed) plus generic nested-arg DLP sweep on all `sensitive_tools`.
+- **Dashboard v0.5 upgrades (`dashboard/app.py`, `dashboard/data.py`):** new **Playground** view (6 EN/FR/AR/Derja/traversal/hex/canary presets, live layer toggles L2/L3/L5, per-layer trace table, redacted JSON), **Layer 4 Judge Showdown** charts, **Locust Load Test & Rollback Drill** KPI row, and fixed sidebar OIDC status label.
+- **Publication-grade SVG charts (`scripts/generate_charts.py`):** auto-generated `docs/assets/ablation_chart.svg` and `docs/assets/redteam_and_judges.svg` straight from verified `reports/*.json`.
+- **Container hardening & live E2E Compose test (`docker-compose.yml`, `Dockerfile`, `scripts/e2e_compose_smoke.py`):** added `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `AGENTGUARD_LIMITS_DB_PATH=/data/limits.sqlite3`, `GEMINI_TIMEOUT_MS=20000`, and bundled static `reports/*.json` into the image so the containerized dashboard Benchmarks view renders immediately.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added (Reliability, Decisions API Judge & Multi-Worker Ops)

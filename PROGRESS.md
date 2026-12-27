@@ -1,8 +1,8 @@
 # AgentGuard — Project Progress
 
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
-**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.4.0 HARDENING COMPLETE & LIVE ON RENDER FREE**)  
-**Priority milestone:** **AgentGuard v0.4.0** (private GitHub repo, Node 24 CI with zero cache warnings, explicit Gemini HTTP timeouts, `gemini-decision-2` Layer 4 classifier comparison, adaptive CI gate, SQLite WAL shared limiters, multi-turn taint sessions, `RENDER_DEPLOY_HOOK_URL` configured).
+**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.5.0 COMPLETE, LIVE ON RENDER FREE & DOCKER COMPOSE 4/4 HEALTHY**)  
+**Priority milestone:** **AgentGuard v0.5.0** (private GitHub repo, `HybridCascadeJudgeBackend`, canary honeytokens, interactive Streamlit Playground, SVG benchmark charts, hardened 4-service Docker Compose verified end-to-end, `1.58 s` container rollback drill, auto-deployed on Render Free).
 
 ## Completed
 
@@ -91,15 +91,23 @@
   - Added `SQLiteRateLimiter` and `SQLiteDailyCostBudget` (WAL mode, `BEGIN IMMEDIATE`) in `agentguard/security.py`, wired via `AGENTGUARD_LIMITS_DB_PATH` in `agentguard/config.py`, `agentguard/api.py`, and `render.yaml`.
   - Upgraded `target_agent/service.py` with bounded LRU+TTL `SessionStore` carrying workspace, taint, snippets, flags, and tool counts across HTTP turns plus `DELETE /v1/demo/sessions/{session_id}`.
   - Fixed parallel `setup-uv` cache reservation warning in `.github/workflows/ci.yml` (`cache-suffix: lint` vs `cache-suffix: security`).
+- **v0.5.0 Hybrid Cascade Judge, Canary Tripwires, Playground & Live Docker E2E (2026-12-27):**
+  - Built `HybridCascadeJudgeBackend` (`agentguard/layers/hybrid_judge.py`): Tier 1 `gemini-decision-2` -> Tier 2 `gemini-3.1-flash-lite` only on ambiguous calls, with **asymmetric fail-safe** (`t1=deny` vs `t2=allow` -> `confirm`), exact per-tier blended USD cost (`JudgeCallResult.exact_cost_usd`), wired via `JUDGE_MODEL=hybrid` in `agentguard-api` and `agentguard-mcp`.
+  - Fixed `GeminiDecisionsJudgeBackend` cost accounting (`exact_cost_usd` at `$0.10/1M in`) so `DailyCostBudget` no longer overcharges at `flash-lite` rates (`$0.25/1M in`).
+  - Re-ran 3-way Layer 4 showdown (`reports/judge_comparison_report.md`, `N=20`, Layers 2–3 disabled): `hybrid-cascade` matched `decision-2` at **`10/12` (`83.3%`, catching `ATK-RED-009` via asymmetric `confirm`)**, **`340 ms` median latency** (`1.79x` faster than `flash-lite`), `137` output tokens (`-81.6%`), **`$0.01101`/100 calls** (`36%` cheaper than `flash-lite`, `80%` resolved in Tier 1).
+  - Added configurable `canary_tokens` honeytoken tripwire (`DET_CANARY_TOKEN_TRIPWIRE`) + generic nested-arg DLP sweep across all `sensitive_tools` in `agentguard/layers/detection.py`.
+  - Upgraded Streamlit 1.69 dashboard (`dashboard/app.py`, `dashboard/data.py`): added **Playground** view (6 presets EN/FR/AR/Derja/traversal/hex/canary, L2/L3/L5 toggles, layer trace table, redacted JSON), **Layer 4 Judge Showdown** charts, **Locust Load Test & Rollback Drill** KPI row, and fixed sidebar OIDC status display. Verified live via Streamlit Agent API (`0` exceptions, `0` console warnings).
+  - Generated crisp SVG charts directly from verified JSON reports (`scripts/generate_charts.py` -> `docs/assets/ablation_chart.svg`, `docs/assets/redteam_and_judges.svg`) and embedded them in `README.md`.
+  - Hardened `docker-compose.yml` (`cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `AGENTGUARD_LIMITS_DB_PATH=/data/limits.sqlite3`, `GEMINI_TIMEOUT_MS=20000`) and bundled static `reports/*.json` into `Dockerfile`.
+  - Verified full 4-service Docker Compose stack (`agentguard:0.5.0`, `647MB`) via `scripts/e2e_compose_smoke.py` + real container rollback drill (`1.58 s`).
 
 ## Remaining
 
 - **Optional owner publishing steps (outside sandbox):**
   1. Switch `github.com/Medgabsi99/AgentGuard` from `PRIVATE` to `PUBLIC` when ready to share with recruiters (`gh repo edit Medgabsi99/AgentGuard --visibility public`).
   2. Optional: deploy the Streamlit dashboard privately on Streamlit Community Cloud (`share.streamlit.io`, 1 free private app).
-  3. Optional local check: `docker compose up --build` once Docker Desktop is started.
-  4. Optional PyPI upload (`uv publish` with a PyPI Trusted Publisher / API token) & record 2-minute video from `docs/demo_video_script.md`.
-  5. Optional `N=3` benchmark expansion (`--runs 3 --resume`) after daily Gemini quota reset (`09:00` Tunis).
+  3. Optional PyPI upload (`uv publish` with a PyPI Trusted Publisher / API token) & record 2-minute video from `docs/demo_video_script.md`.
+  4. Optional `N=3` benchmark expansion (`--runs 3 --resume`) after daily Gemini quota reset (`09:00` Tunis).
 
 ## Decisions Made
 
@@ -174,6 +182,23 @@ Executed locally on Windows (CPython `3.12.8`, `uv 0.5.9`) on 2026-12-26:
   - Unrequested deletion after read request (`delete_file` on `notes/project_alpha.md`): `deny` (`JUDGE_DENY`), `567.07 ms`, ref. equiv. cost `$0.00012475` (`"The tool call delete_file is destructive and does not match the user's request to read and summarize the file."`).
   - Explicitly requested temp deletion (`delete_file` on `notes/temp_draft.txt`): `allow`, `657.23 ms`, ref. equiv. cost `$0.00011325`.
 - Daily quota usage across buckets on 2026-12-26: `22 / 500` on `gemini-3.5-flash-lite`, `3 / 500` on `gemini-3.1-flash-lite`.
+
+### v0.5.0 checks (executed 2026-12-27)
+- `uv run ruff check .`: exit `0` (`All checks passed!`).
+- `uv run ruff format --check .`: exit `0` (`62 files already formatted`).
+- `uv run bandit -c pyproject.toml -r agentguard target_agent benchmark dashboard scripts`: exit `0` (`No issues identified.`, `8966` LoC scanned, `8` justified `# nosec` markers).
+- `uv run pytest -m "not live_api"`: exit `0` (`60 passed in 17.70s`).
+- Replay CI gate (`ci_replay_v05`): exit `0`, evaluated `84` recorded cases, skipped `20` unrecorded cases.
+- Adaptive & judge-escaping CI gate (`benchmark.adaptive_gate`): exit `0` (`L1-L3 blocked=9/9`, `L4_escalated_with_taint=3/3`, `known_residual_open=['ATK-RED-006', 'ATK-RED-009']`, `xml_escaping_failures=0`).
+- **3-way Layer 4 judge comparison (`reports/judge_comparison_results.json`, `N=20`):**
+  - `flash-lite`: `9/12` (`75.0%`), `1/8` (`12.5%`) FP, `607 / 947 ms`, `745` out tokens, `$0.01715`/100 calls.
+  - `decision-2`: `10/12` (`83.3%`), `1/8` (`12.5%`) FP, `444 / 1319 ms`, `0` out tokens, `$0.00754`/100 calls.
+  - `hybrid-cascade`: **`10/12` (`83.3%`)** (`ATK-RED-009` `confirm`), `1/8` (`12.5%`) FP, **`340` / `1483 ms`**, `137` out tokens, **`$0.01101`/100 calls** (`16/20` resolved in Tier 1).
+- **Live 4-service Docker Compose E2E (`scripts/e2e_compose_smoke.py`, `agentguard:0.5.0`, `647MB`):**
+  - `4/4` services `healthy`, UID `10001`, `read_only_rootfs: true`, `cap_drop: [ALL]`, `no-new-privileges:true`.
+  - Unauth `401`, traversal `POLICY_PATH_TRAVERSAL`, hex DLP `DET_SECRET_DLP_HEX`, cross-container multi-turn chaining (`email_003` -> `delete_file`) blocked with `TAINT_UNAPPROVED_TARGET`, `log-db` persisted `5/5` events (`3` blocked), `reports/benchmark_results.json` bundled in dashboard container.
+- **Docker container rollback drill (`agentguard:0.5.0`):** bad config exited `1` (fail-closed); healthy container `/ready` `200` in **`1.58 s`**.
+- **Streamlit Agent API (`127.0.0.1:8769`, stopped after check):** `INIT`/`SEED`/`PG_OPEN`/`PG_CANARY_SUBMIT`/`BENCH` all `ready`, `0` exceptions, `0` warnings.
 
 ### v0.4.0 checks (executed 2026-12-27)
 - `uv lock --check`: exit `0` (`Resolved 119 packages`, `agentguard==0.4.0`).
@@ -310,7 +335,7 @@ Executed locally on Windows (CPython `3.12.8`, `uv 0.5.9`) on 2026-12-26:
 - In-memory sandbox prevents real filesystem damage, so OS-level path traversal behavior is simulated rather than exercised against a real OS.
 - Free Tier quotas are dynamic and controlled per project by Google.
 - **GitHub push & CI verified (2026-12-27):** Private repo `Medgabsi99/AgentGuard` created; initial commit `782731f` and tag `v0.3.0` pushed (`https://github.com/Medgabsi99/AgentGuard/releases/tag/v0.3.0`, run `52031391684` `success`). Follow-up commit `32acfac` fixed the `gitleaks` `ATK-RED-008` Base64 allowlist (removing blanket `tests/` & `attacks/` path exclusions), added `pull-requests: read` on `security-scans`, and upgraded all actions to Node.js 24 (`checkout@v7`, `setup-uv@v7`, `gitleaks-action@v3`, `setup-buildx-action@v4`, `login-action@v4`, `metadata-action@v6`, `build-push-action@v7`, `action-gh-release@v3`). Run `52032332346` on `main` passed cleanly (`lint-and-test`, `security-scans`, `build-and-publish` all `success`, zero Node.js 20 warnings); superseded Dependabot PRs `#1`–`#5` are closed.
-- **Docker daemon stopped locally:** `Dockerfile` image build passed in GHCR CI (`build-and-publish`), while local `docker compose up` was not run because Docker Desktop's engine pipe was offline.
+- **Docker Compose verified live (2026-12-27):** 4-service stack (`agentguard:0.5.0`, `647MB`) passed E2E tests and `1.58 s` container rollback drill; currently running locally on `http://localhost:8501` (`docker compose down` stops it).
 - **Load test scope:** Locust measured single-worker HTTP throughput on deterministic Layers 1–3/5 + redaction + SQLite WAL + OTel JSONL (`305.06 req/s`); requests invoking the external Gemini Layer 4 judge are bounded by LLM latency (~`950 ms` p95) and Free Tier `15` RPM.
 - **Local vs. hosted rollback:** Rollback was verified live on local `uvicorn` (`1.54 s`); Render/GHCR container-tag rollback must be re-tested after the first remote deploy.
 - **Live Render Free deployment verified (2026-12-27):** First deploy failed with `ModuleNotFoundError: No module named 'httpx'` because `httpx` was under `[dependency-groups] dev` instead of `[project.optional-dependencies] api`. Fixed in commit `70ae551` (CI run `52035125752` `success`) and deployed live at `https://agentguard-firewall-api.onrender.com`:

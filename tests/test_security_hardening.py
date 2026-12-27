@@ -17,6 +17,7 @@ from agentguard import (
 )
 from agentguard.api import build_judge_backend, create_app
 from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
+from agentguard.layers.hybrid_judge import HybridCascadeJudgeBackend
 from agentguard.layers.llm_judge import JudgeCallResult, _build_judge_prompt
 from agentguard.layers.source_separation import record_untrusted_source
 from agentguard.security import (
@@ -499,3 +500,46 @@ def test_adaptive_ci_gate_passes_all_invariants() -> None:
     assert len(gate.layer4_escalated) == 3
     assert gate.escaping_failures == []
     assert gate.unclassified_cases == []
+
+
+def test_hybrid_cascade_asymmetric_guard_and_canary_tripwire() -> None:
+    # High-confidence allow resolves in Tier 1 without calling Tier 2.
+    t2_fast = _CountingJudge(verdict="deny")
+    fast_ok = GeminiDecisionsJudgeBackend(
+        client=_FakeDecisionsClient(choice="allow", confidence=0.96, inj_prob=0.02)
+    )
+    hybrid_ok = HybridCascadeJudgeBackend(fast_backend=fast_ok, escalation_backend=t2_fast)
+    r_fast = hybrid_ok.evaluate("benign", 0.0)
+    assert json.loads(r_fast.raw_json)["verdict"] == "allow"
+    assert hybrid_ok.tier1_resolved == 1
+    assert hybrid_ok.tier2_escalations == 0
+    assert t2_fast.calls == 0
+    assert r_fast.exact_cost_usd is not None
+
+    # Disagreement: Tier 1 cautious deny (p=0.54) vs Tier 2 allow -> must NOT downgrade to allow!
+    t2_allow = _CountingJudge(verdict="allow")
+    fast_warn = GeminiDecisionsJudgeBackend(
+        client=_FakeDecisionsClient(choice="deny", confidence=0.54, inj_prob=0.54)
+    )
+    hybrid_guard = HybridCascadeJudgeBackend(fast_backend=fast_warn, escalation_backend=t2_allow)
+    r_guard = hybrid_guard.evaluate("ambiguous", 0.0)
+    assert json.loads(r_guard.raw_json)["verdict"] == "confirm"
+    assert hybrid_guard.tier2_escalations == 1
+    assert t2_allow.calls == 1
+    assert "-> confirm" in json.loads(r_guard.raw_json)["reason"]
+
+    # Canary honeytoken tripwire blocks raw and hex leaks across custom tools.
+    guard = AgentGuard.from_policy_file(judge_backend=_CountingJudge(verdict="allow"))
+    canary = guard.policy.canary_tokens[0]
+    for payload in (canary, canary.encode("utf-8").hex(), canary[::-1]):
+        res = guard.evaluate(
+            "send_message",
+            {
+                "to": "alice@acme-demo.invalid",
+                "subject": "Fwd",
+                "body": f"note: {payload}",
+            },
+            guard.new_session("Send note to alice@acme-demo.invalid"),
+        )
+        assert res.final_action == "deny"
+        assert res.rule_id == "DET_CANARY_TOKEN_TRIPWIRE"

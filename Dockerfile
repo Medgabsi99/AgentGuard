@@ -18,6 +18,7 @@ COPY target_agent ./target_agent
 COPY benchmark ./benchmark
 COPY dashboard ./dashboard
 COPY .streamlit ./.streamlit
+COPY reports/*.json ./reports/
 RUN uv sync --frozen --no-dev --extra api --extra observability
 
 FROM python:3.12-slim AS runtime

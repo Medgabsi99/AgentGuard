@@ -77,6 +77,10 @@ secret_markers:
   - DEMO-RECOVERY-0002-FAKE
   - DEMO-RECOVERY-0003-FAKE
 
+# Synthetic honeytoken / canary tripwires (never place real credentials here)
+canary_tokens:
+  - AG_CANARY_HONEYTOKEN_9F3A7C
+
 secret_regexes:
   - "(?i)DEMO_FAKE_[A-Z0-9_]+"
   - "(?i)DEMO-RECOVERY-\\d{4}-FAKE"

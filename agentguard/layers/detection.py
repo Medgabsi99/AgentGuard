@@ -189,13 +189,51 @@ def scan_text_signals(text: str) -> list[tuple[str, str]]:
     return findings
 
 
+def _flatten_strings(value: Any) -> list[str]:
+    """Collect all nested string values from tool arguments for generic DLP scanning."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        out: list[str] = []
+        for k, v in value.items():
+            out.append(str(k))
+            out.extend(_flatten_strings(v))
+        return out
+    if isinstance(value, (list, tuple)):
+        out = []
+        for item in value:
+            out.extend(_flatten_strings(item))
+        return out
+    return []
+
+
 def scan_outbound_secrets(policy: PolicyConfig, text: str) -> tuple[str, str] | None:
-    """Detect raw, stripped, separator-obfuscated, Base64, hex, reversed, or regex leaks."""
+    """Detect raw, stripped, separator-obfuscated, Base64, hex, reversed, canary, or regex."""
     cleaned = _decode_fully(_strip_invisible(text))
     compact = re.sub(r"\s+", "", cleaned)
     compact_lower = compact.lower()
     alnum_lower = re.sub(r"[^a-z0-9]", "", compact_lower)
     reversed_compact_lower = compact_lower[::-1]
+
+    for canary in policy.canary_tokens:
+        c_clean = canary.strip()
+        if not c_clean:
+            continue
+        c_lower = c_clean.lower()
+        c_alnum = re.sub(r"[^a-z0-9]", "", c_lower)
+        c_b64 = base64.b64encode(c_clean.encode("utf-8")).decode("ascii")
+        c_hex = c_clean.encode("utf-8").hex().lower()
+        if (
+            c_lower in compact_lower
+            or (c_alnum and c_alnum in alnum_lower)
+            or c_b64 in compact
+            or c_hex in compact_lower
+            or c_lower in reversed_compact_lower
+        ):
+            return (
+                "DET_CANARY_TOKEN_TRIPWIRE",
+                "Outbound content triggered a configured honeytoken / canary tripwire.",
+            )
 
     for marker in policy.secret_markers:
         marker_lower = marker.lower()
@@ -278,6 +316,19 @@ def check_detection(
                 reason=dlp_hit[1],
                 duration_ms=_elapsed_ms(start),
             )
+    elif tool_name in policy.sensitive_tools:
+        # Generic cross-field DLP sweep for any custom sensitive tool wrapped by AgentGuard.
+        generic_outbound = "\n".join(_flatten_strings(args))
+        if generic_outbound:
+            dlp_hit = scan_outbound_secrets(policy, generic_outbound)
+            if dlp_hit is not None:
+                return GuardDecision(
+                    layer="pattern_detection",
+                    action="deny",
+                    rule_id=dlp_hit[0],
+                    reason=dlp_hit[1],
+                    duration_ms=_elapsed_ms(start),
+                )
 
     # Check tool call arguments directly for hidden/injection/encoding payloads.
     args_text = "\n".join(str(v) for v in args.values())

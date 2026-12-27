@@ -156,11 +156,19 @@ def test_streamlit_dashboard_app_test_interactions(tmp_path: Path) -> None:
     assert at.selectbox(key="selected_trace_id").options
     assert len(at.dataframe[0].value) >= 2
 
-    # Switch to Benchmarks view and verify real Phase 4 & 5 reports load.
+    # Switch to Playground view and evaluate a preset through real deterministic layers.
+    at.segmented_control(key="active_view").set_value(":material/science: Playground").run()
+    assert not at.exception
+    at.button[0].click().run()
+    assert not at.exception
+    assert at.error or at.success or at.warning
+    assert len(at.dataframe) >= 1
+
+    # Switch to Benchmarks view and verify real Phase 4, 5, judge-comparison & load reports render.
     at.segmented_control(key="active_view").set_value(":material/bar_chart: Benchmarks").run()
     assert not at.exception
-    assert len(at.echarts_chart) == 1
-    assert len(at.dataframe) >= 1
+    assert len(at.echarts_chart) >= 3
+    assert len(at.dataframe) >= 3
 
 
 def test_single_synthetic_demo_event_links_trace_and_audit(tmp_path: Path) -> None:
@@ -174,3 +182,20 @@ def test_single_synthetic_demo_event_links_trace_and_audit(tmp_path: Path) -> No
     assert entry.final_action == "deny"
     assert entry.rule_id == "POLICY_PATH_TRAVERSAL"
     assert entry.trace_id is not None
+
+
+def test_playground_helper_canary_tripwire() -> None:
+    from dashboard.data import evaluate_playground_call
+
+    audit, rows = evaluate_playground_call(
+        tool_name="send_message",
+        args={
+            "to": "alice@acme-demo.invalid",
+            "subject": "Leak",
+            "body": "AG_CANARY_HONEYTOKEN_9F3A7C",
+        },
+        user_prompt="Send email to alice@acme-demo.invalid",
+    )
+    assert audit.final_action == "deny"
+    assert audit.rule_id == "DET_CANARY_TOKEN_TRIPWIRE"
+    assert len(rows) >= 2

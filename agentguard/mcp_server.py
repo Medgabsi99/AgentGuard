@@ -19,6 +19,7 @@ from agentguard.config import AppSettings
 from agentguard.firewall import DEFAULT_POLICY_PATH, AgentGuard
 from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
 from agentguard.layers.detection import scan_text_signals
+from agentguard.layers.hybrid_judge import HybridCascadeJudgeBackend
 from agentguard.layers.llm_judge import GeminiJudgeBackend, JudgeBackend
 from agentguard.security import DailyCostBudget, redact_secrets_and_pii
 
@@ -125,7 +126,10 @@ class AgentGuardMCPServer:
         budget = DailyCostBudget(max_daily_cost_usd=settings.daily_cost_cap_usd)
         judge_backend: JudgeBackend | None = None
         if enable_live_judge and settings.gemini_api_key not in {"", "your_gemini_api_key_here"}:
-            if settings.judge_model.startswith("gemini-decision-"):
+            normalized = settings.judge_model.strip().lower()
+            if normalized in {"hybrid", "hybrid-cascade", "cascade"}:
+                judge_backend = HybridCascadeJudgeBackend(timeout_ms=settings.gemini_timeout_ms)
+            elif normalized.startswith("gemini-decision-"):
                 judge_backend = GeminiDecisionsJudgeBackend(
                     model=settings.judge_model,
                     timeout_ms=settings.gemini_timeout_ms,
@@ -166,7 +170,7 @@ class AgentGuardMCPServer:
                 {
                     "protocolVersion": MCP_PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "agentguard-mcp", "version": "0.4.0"},
+                    "serverInfo": {"name": "agentguard-mcp", "version": "0.5.0"},
                 },
             )
         if method == "tools/list":

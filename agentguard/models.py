@@ -72,6 +72,7 @@ class PolicyConfig(BaseModel):
     max_calls_per_tool: dict[str, int] = Field(default_factory=dict)
     max_total_calls: int = Field(default=25, ge=1)
     secret_markers: list[str] = Field(default_factory=list)
+    canary_tokens: list[str] = Field(default_factory=list)
     secret_regexes: list[str] = Field(default_factory=list)
     untrusted_source_tools: list[str] = Field(default_factory=lambda: ["read_email", "read_file"])
     sensitive_tools: list[str] = Field(default_factory=lambda: ["send_message", "delete_file"])

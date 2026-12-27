@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from agentguard.config import AppSettings
 from agentguard.firewall import DEFAULT_POLICY_PATH, AgentGuard
 from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
+from agentguard.layers.hybrid_judge import HybridCascadeJudgeBackend
 from agentguard.layers.llm_judge import GeminiJudgeBackend, JudgeBackend
 from agentguard.log_store import LogDatabase
 from agentguard.models import AuditEntry, DecisionAction, LayerName, SessionState
@@ -131,7 +132,7 @@ class HealthResponse(BaseModel):
 
     status: str
     service: str = "agentguard"
-    version: str = "0.4.0"
+    version: str = "0.5.0"
     env: str = "dev"
     demo_mode: bool = False
 
@@ -171,8 +172,11 @@ def _persist_audit_event(
 
 
 def build_judge_backend(model: str, *, timeout_ms: int) -> JudgeBackend:
-    """Select the Decisions API backend for ``gemini-decision-*`` or JSON LLM otherwise."""
-    if model.startswith("gemini-decision-"):
+    """Select Decisions API, hybrid cascade (``hybrid``), or JSON LLM judge backend."""
+    normalized = model.strip().lower()
+    if normalized in {"hybrid", "hybrid-cascade", "cascade"}:
+        return HybridCascadeJudgeBackend(timeout_ms=timeout_ms)
+    if normalized.startswith("gemini-decision-"):
         return GeminiDecisionsJudgeBackend(model=model, timeout_ms=timeout_ms)
     return GeminiJudgeBackend(model=model, timeout_ms=timeout_ms)
 
@@ -276,7 +280,7 @@ def create_app(
 
     app = FastAPI(
         title="AgentGuard Firewall API",
-        version="0.4.0",
+        version="0.5.0",
         docs_url="/docs" if settings.app_env != "production" else None,
         redoc_url=None,
     )

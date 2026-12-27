@@ -1,6 +1,6 @@
 # AgentGuard — Operations Runbook
 
-**Version:** 0.4.0  
+**Version:** 0.5.0  
 **Owner:** Mohamed Gabsi (`@Medgabsi99`)  
 **Audience:** Any engineer operating, updating, monitoring, or troubleshooting AgentGuard.
 
@@ -106,7 +106,11 @@ Executed locally against `uvicorn agentguard.api:get_default_app`:
 2. Simulated broken deploy (`APP_ENV=production`, missing `AGENTGUARD_API_KEY`): process refused startup and exited **`1`** (fail-closed), `/health` unreachable (`0`).
 3. Restored known-good config and restarted: `/ready` returned HTTP **`200`** (`ready: true`) in **`1.54 s`**.
 
-*(Remote Docker/Render rollback must be re-tested once Docker Desktop is running and the first Render service is deployed.)*
+### Verified Docker Container Rollback Drill (2026-12-27)
+Executed against `agentguard:0.5.0` (`647 MB`, Docker Desktop 4.102.0 / Engine 29.10.1):
+1. Misconfigured container (`APP_ENV=production`, empty `AGENTGUARD_API_KEY`): exited **`1`** (fail-closed startup).
+2. Restored container with valid config: `/ready` returned HTTP **`200`** in **`1.58 s`**.
+3. Live 4-service stack check (`uv run python scripts/e2e_compose_smoke.py`): **4/4 healthy**, UID **`10001`**, `read_only_rootfs: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, cross-container multi-turn chaining blocked (`TAINT_UNAPPROVED_TARGET`), `log-db` persisted `5/5` events (`3` blocked).
 
 ---
 
