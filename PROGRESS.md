@@ -1,8 +1,8 @@
 # AgentGuard — Project Progress
 
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
-**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 COMPLETE** locally; external publish steps pending user)  
-**Priority milestone:** **AgentGuard v0.3.0 portfolio-ready** — wheel/sdist built, demo GIF generated, MCP stdio server verified, 1,117-word technical post, video script, CV/LinkedIn summary & 15 interview Q&As complete.
+**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 COMPLETE & LIVE ON RENDER FREE**)  
+**Priority milestone:** **AgentGuard v0.3.0 live** at `https://agentguard-firewall-api.onrender.com` (private GitHub repo, green Node 24 CI, Release `v0.3.0`, PyPI wheel built, MCP stdio server, demo GIF, blog post, video script & interview kit complete).
 
 ## Completed
 
@@ -87,8 +87,8 @@
 ## Remaining
 
 - **Optional owner publishing steps (outside sandbox):**
-  1. Switch `github.com/Medgabsi99/AgentGuard` from `PRIVATE` to `PUBLIC` when ready to share with recruiters (`gh repo edit Medgabsi99/AgentGuard --visibility public`).
-  2. Connect Render Free Blueprint (`render.yaml`, no credit card), add `GEMINI_API_KEY`, and save `RENDER_DEPLOY_HOOK_URL` secret.
+  1. Add `RENDER_DEPLOY_HOOK_URL` GitHub Actions secret so future `v*.*.*` tags auto-deploy to Render after green CI/GHCR.
+  2. Switch `github.com/Medgabsi99/AgentGuard` from `PRIVATE` to `PUBLIC` when ready to share with recruiters (`gh repo edit Medgabsi99/AgentGuard --visibility public`).
   3. Optional local check: `docker compose up --build` once Docker Desktop is started.
   4. Optional PyPI upload (`uv publish` with a PyPI Trusted Publisher / API token) & record 2-minute video from `docs/demo_video_script.md`.
   5. Optional `N=3` benchmark expansion (`--runs 3 --resume`) after daily Gemini quota reset (`09:00` Tunis).
@@ -291,5 +291,9 @@ Executed locally on Windows (CPython `3.12.8`, `uv 0.5.9`) on 2026-12-26:
 - **Docker daemon stopped locally:** `Dockerfile` image build passed in GHCR CI (`build-and-publish`), while local `docker compose up` was not run because Docker Desktop's engine pipe was offline.
 - **Load test scope:** Locust measured single-worker HTTP throughput on deterministic Layers 1–3/5 + redaction + SQLite WAL + OTel JSONL (`305.06 req/s`); requests invoking the external Gemini Layer 4 judge are bounded by LLM latency (~`950 ms` p95) and Free Tier `15` RPM.
 - **Local vs. hosted rollback:** Rollback was verified live on local `uvicorn` (`1.54 s`); Render/GHCR container-tag rollback must be re-tested after the first remote deploy.
+- **Live Render Free deployment verified (2026-12-27):** First deploy failed with `ModuleNotFoundError: No module named 'httpx'` because `httpx` was under `[dependency-groups] dev` instead of `[project.optional-dependencies] api`. Fixed in commit `70ae551` (CI run `52035125752` `success`) and deployed live at `https://agentguard-firewall-api.onrender.com`:
+  - `GET /health`: HTTP `200` (`{"status":"ok","service":"agentguard","version":"0.3.0","env":"production","demo_mode":true}`).
+  - `GET /ready`: HTTP `200` (`{"ready":true,"policy_loaded":true,"judge_configured":true,"demo_mode":true,"notice":"SYNTHETIC DEMO ONLY - never submit real secrets or personal data."}`).
+  - `POST /v1/evaluate` (unauthenticated): HTTP `401 Unauthorized` (`{"detail":"Invalid or missing API key."}`, `www-authenticate: ApiKey`).
 - **Render Free cold start & ephemeral disk:** Free services sleep after `15` min idle (`30–60 s` wake-up) and reset local disk (`/tmp`) on restart.
-- **Visibility, PyPI upload & live demo URL pending owner actions:** Repo is currently `PRIVATE`; `dist/` builds cleanly locally but has not been uploaded to PyPI; Render Free deploy is not connected yet.
+- **Visibility & PyPI pending owner actions:** Repo is currently `PRIVATE`; `RENDER_DEPLOY_HOOK_URL` secret not yet added; `dist/` builds cleanly locally but has not been uploaded to PyPI.

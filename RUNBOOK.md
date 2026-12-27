@@ -145,7 +145,8 @@ Measured locally (2026-12-27, single `uvicorn` worker, Windows, SQLite WAL + red
 - [x] Zero secrets in working tree (and `.gitleaks.toml` + `.pre-commit-config.yaml` configured).
 - [x] `README.md`, `THREAT_MODEL.md`, `RUNBOOK.md`, `CHANGELOG.md`, and MIT `LICENSE` present.
 - [x] First Git commit pushed to `github.com/Medgabsi99/AgentGuard` (`782731f`, tag `v0.3.0` released, currently `PRIVATE`).
-- [x] Remote GitHub Actions CI + `gitleaks` + Node.js 24 actions verified green on `main` (run `52032332346`).
+- [x] Remote GitHub Actions CI + `gitleaks` + Node.js 24 actions verified green on `main` (run `52032332346`, plus `52035125752` on `70ae551`).
 - [x] Docker image build & publish verified green in GHCR CI (`build-and-publish`).
+- [x] Live Render free-tier API deployed at `https://agentguard-firewall-api.onrender.com` (`/health` `200`, `/ready` `200` with `judge_configured: true`, unauth `/v1/evaluate` `401`).
+- [ ] Configure `RENDER_DEPLOY_HOOK_URL` GitHub Actions secret for automatic tag-triggered deploys.
 - [ ] Switch repository visibility to `PUBLIC` when ready for recruiters.
-- [ ] Public Render free-tier demo deployed & live URL added to `README.md` (pending user account).

@@ -129,7 +129,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 - **Self-Hardening (`v0.2.0`):** secret/PII log redaction, per-client sliding-window RPM limiter, persistent UTC daily cost cap, differentiated fail modes (fail-closed on sensitive tools, fail-open with warning on low-risk reads), constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
 - **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo) + Streamlit 1.69 dashboard.
-- **Deployment:** multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, free-tier [`render.yaml`](render.yaml) blueprint (no credit card required), GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
+- **Deployment:** live on **Render Free** at `https://agentguard-firewall-api.onrender.com` (`X-API-Key` required on `/v1/*`; `/health` & `/ready` public; synthetic demo mode enforced), plus multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, [`render.yaml`](render.yaml) blueprint, GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Documentation & Resources
 
@@ -146,7 +146,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 - **Replay CI scope:** GitHub Actions replays the 84 recorded baseline proposals (explicitly skipping the 20 unrecorded Phase 5/7 cases).
 - **Local verification boundaries:** Docker Desktop engine was offline locally during Phase 8, `gitleaks` runs in CI (regex equivalent passed locally), and `CVE-2026-137940` (`pillow 13.0.0`, transitive via `streamlit`, unfixed upstream) is unreachable and explicitly documented in [`THREAT_MODEL.md`](THREAT_MODEL.md).
 - **Synthetic data only:** All emails, files, and `DEMO_FAKE_*` markers are strictly fictional (`.invalid` domains). Never send real PII or credentials to free-tier LLMs.
-- **PyPI & live demo URL:** Wheel/sdist build locally (`uv build`); publishing to PyPI, pushing to GitHub, and activating the Render free-tier URL are manual owner steps.
+- **Visibility & PyPI:** wheel/sdist build locally (`uv build`); PyPI publication and switching the GitHub repo from `PRIVATE` to `PUBLIC` are manual owner steps. Render Free spins down after 15 min idle (30–60 s cold start) and uses ephemeral `/tmp` storage.
 
 ## Author
 
