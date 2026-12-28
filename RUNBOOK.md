@@ -162,4 +162,14 @@ Measured locally (2026-12-27, single `uvicorn` worker, Windows, SQLite WAL + red
 - [x] Docker image build & publish verified green in GHCR CI (`build-and-publish`).
 - [x] Live Render free-tier API deployed at `https://agentguard-firewall-api.onrender.com` (`/health` `200`, `/ready` `200` with `judge_configured: true`, unauth `/v1/evaluate` `401`).
 - [x] `RENDER_DEPLOY_HOOK_URL` GitHub Actions secret configured for automatic tag-triggered deploys.
-- [ ] Switch repository visibility to `PUBLIC` when ready for recruiters.
+- [x] Repository visibility switched to `PUBLIC` (`https://github.com/Medgabsi99/AgentGuard`) with live dashboard (`https://agentguard-dashboard.streamlit.app`) and API landing page (`https://agentguard-firewall-api.onrender.com`).
+- [x] DevSecOps container supply chain verified green in CI run `52295243660`: Trivy pre-push scan (`0` fixable `HIGH`/`CRITICAL` on `debian 13.8` + Python packages), `agentguard-sbom.spdx.json` artifact (`364 KB`), Buildx provenance/SBOM attestations, and Cosign keyless OIDC signature (`sha256:4d742ecb0547893deef6adb9f5ba90c5b7f58f3db377899813a13495b9e3d194`).
+
+### Verify Signed GHCR Image (Cosign Keyless)
+
+```bash
+cosign verify \
+  --certificate-identity-regexp "^https://github.com/Medgabsi99/AgentGuard/\.github/workflows/ci\.yml@refs/(heads/main|tags/v.*)$" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  ghcr.io/medgabsi99/agentguard:main
+```

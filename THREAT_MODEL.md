@@ -48,6 +48,7 @@
 | Malformed / oversized API payloads | Strict Pydantic v2 (`extra="forbid"`, `strict=True`, max depth/keys/lengths) | `agentguard/api.py` |
 | Anonymous API or dashboard access | `X-API-Key` & `AGENTGUARD_DASHBOARD_TOKEN` verified with `hmac.compare_digest`; production startup/UI fails closed when missing/weak | `agentguard/api.py`, `dashboard/app.py` |
 | Committed secrets & vulnerable deps | `.gitleaks.toml`, `.pre-commit-config.yaml`, Dependabot, `pip-audit`, `bandit` in CI | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
+| Container supply-chain integrity | Pre-push **Trivy** (`os,library`, blocks fixable `HIGH`/`CRITICAL`), **Syft SPDX SBOM** artifact + Buildx `provenance: mode=max` / `sbom: true`, SHA-pinned actions, and **Sigstore Cosign keyless OIDC** signing by immutable digest (`id-token: write` scoped to publish job only) | `.github/workflows/ci.yml`, `.trivyignore` |
 
 ---
 

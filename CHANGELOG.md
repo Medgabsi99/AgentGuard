@@ -3,6 +3,14 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added (DevSecOps Supply-Chain Hardening)
+- **Container scanning, SBOM, provenance & keyless signing (`.github/workflows/ci.yml`, `.trivyignore`):**
+  - Pre-push **Trivy** image scan (`aquasecurity/trivy-action@ed142fd...` `v0.36.0`, blocks fixable `HIGH`/`CRITICAL` across OS & Python packages; `.trivyignore` tracks unfixed `CVE-2026-137940`).
+  - **Syft SPDX SBOM** generation & upload (`anchore/sbom-action@dfcb83b...` `v0.24.4`, `agentguard-sbom.spdx.json` artifact, 30-day retention) plus Docker Buildx `provenance: mode=max` and `sbom: true` attestations.
+  - **Sigstore Cosign keyless OIDC signing** (`sigstore/cosign-installer@881c63b...` `v4.1.4`, `cosign v3.1.5`) of the immutable GHCR `@sha256:...` digest (`id-token: write` scoped strictly to `build-and-publish`).
+
 ## [0.7.3] - 2026-12-27
 
 ### Added & Fixed
