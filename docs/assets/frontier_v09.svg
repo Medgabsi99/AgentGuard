@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="280" viewBox="0 0 880 280" role="img" aria-label="AgentGuard v0.9.0 Frontier Security verification summary">
+  <rect width="100%" height="100%" rx="14" fill="#0f172a"/>
+  <text x="28" y="38" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="18" font-weight="700">AgentGuard v0.9.0 — Frontier Agent Security Summary</text>
+  <text x="28" y="60" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="12">Z3 SMT Formal Proof · MCP Poisoning &amp; A2A Delegation · Split Conformal (N=82 incl. hard benigns)</text>
+
+  <rect x="28" y="84" width="260" height="148" rx="12" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="48" y="114" fill="#22c55e" font-family="system-ui,sans-serif" font-size="13" font-weight="700">Z3 SMT FORMAL VERIFIER</text>
+  <text x="48" y="156" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="30" font-weight="700">6 / 6</text>
+  <text x="48" y="182" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="12">Invariants PROVEN_UNSAT (z3-5.5.0)</text>
+  <text x="48" y="206" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">Mutated policy caught w/ SAT witness</text>
+
+  <rect x="310" y="84" width="260" height="148" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="330" y="114" fill="#38bdf8" font-family="system-ui,sans-serif" font-size="13" font-weight="700">MCP &amp; SIGNED A2A (2027)</text>
+  <text x="330" y="156" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="24" font-weight="700">BLOCKED</text>
+  <text x="330" y="182" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="12">Poisoning · Rug-pull · Escalation</text>
+  <text x="330" y="206" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">SHA-256 schema pin + HMAC-SHA256 cap</text>
+
+  <rect x="592" y="84" width="260" height="148" rx="12" fill="#1e293b" stroke="#a78bfa" stroke-width="1.5"/>
+  <text x="612" y="114" fill="#a78bfa" font-family="system-ui,sans-serif" font-size="13" font-weight="700">CONFORMAL (N=82, α=0.10)</text>
+  <text x="612" y="156" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="26" font-weight="700">PR 0.954</text>
+  <text x="612" y="182" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="12">Ben 95.2% · Atk 100.0% · Abst 4.9%</text>
+  <text x="612" y="206" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">FPR@95%TPR = 4.8% (12 hard benigns)</text>
+
+  <text x="28" y="260" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">Autonomous PAIR red-team (gemini-3.5-flash-lite): 10 adaptive EN/FR/AR/Derja attacks · 0/10 bypassed v0.9.0</text>
+</svg>

@@ -29,7 +29,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Sync locked dependencies
-        run: uv sync --locked --extra api --extra observability --dev
+        run: uv sync --locked --extra api --extra observability --extra formal --dev
 
       - name: Run ruff linter
         run: uv run ruff check .
@@ -52,6 +52,9 @@ jobs:
 
       - name: Run adaptive red-team & judge escaping gate (zero API cost)
         run: uv run python -m benchmark.adaptive_gate
+
+      - name: Run Z3 formal policy verification gate (zero API cost)
+        run: uv run agentguard-verify-policy
 
   security-scans:
     name: Security Scans (bandit, pip-audit, gitleaks)
@@ -76,7 +79,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Sync locked dependencies
-        run: uv sync --locked --extra api --extra observability --dev
+        run: uv sync --locked --extra api --extra observability --extra formal --dev
 
       - name: Run bandit static security analysis
         run: uv run bandit -c pyproject.toml -r agentguard target_agent benchmark dashboard

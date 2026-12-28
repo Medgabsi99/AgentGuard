@@ -5,7 +5,7 @@
 ![CI](https://github.com/Medgabsi99/AgentGuard/actions/workflows/ci.yml/badge.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
-![Version 0.8.0](https://img.shields.io/badge/version-0.8.0-green.svg)
+![Version 0.9.0](https://img.shields.io/badge/version-0.9.0-green.svg)
 [![Live Dashboard](https://img.shields.io/badge/Live_Dashboard-Streamlit-FF4B4B.svg)](https://agentguard-dashboard.streamlit.app)
 [![Live API](https://img.shields.io/badge/Live_API-Render-46E3B7.svg)](https://agentguard-firewall-api.onrender.com)
 
@@ -139,6 +139,17 @@ Designed for 2027 autonomous agent threats (opt-in layers L1.5 / L2.5 / L3.5, ze
 
 ![AgentGuard v0.8.0 Adaptive Intelligence Benchmark](docs/assets/adaptive_intel.svg)
 
+### Frontier Agent Security (`v0.9.0`)
+
+Four research-grade capabilities built for 2027 multi-agent and MCP ecosystems:
+
+- **Z3 SMT Formal Policy Verifier (`agentguard/formal_verifier.py`, CLI `agentguard-verify-policy`, optional `agentguard[formal]`):** proves **`6/6` policy & delegation invariants `PROVEN_UNSAT`** on `z3-5.5.0` (sensitive reads, protected deletes, domain isolation, monotonic A2A attenuation, L1.5 non-interference, fail-closed judge outages) — wired as a CI gate, and proven to catch mutated buggy policies with concrete `SAT` counterexample witnesses (`*.external.example`, `fail_closed_on_error=False`).
+- **MCP Tool-Poisoning, Rug-Pull & Signed A2A Delegation (`agentguard/mcp_security.py`):** SHA-256 canonical schema/description pinning catches hidden-comment tool poisoning (`poisoned`) and post-approval mutations (`rug_pull_detected`) in `agentguard-mcp`, while HMAC-SHA256 `CapabilityToken` delegation enforces monotonic attenuation (no tool widening or taint laundering).
+- **Split Conformal Prediction + Hard Borderline Benigns + Causal XAI (`agentguard/conformal.py`, [`reports/frontier_v09_report.md`](reports/frontier_v09_report.md)):** adding **`12` live hard borderline benigns** (`gemini-decision-2`, e.g. `HB-01` quoting `'ignore previous instructions'` in an OWASP email scored `0.963`) gives honest, non-inflated metrics at `N=82`, `alpha=0.10`: **`PR-AUC=0.9536`**, **`FPR@95%TPR=4.8%`**, benign coverage **`95.2%`**, attack coverage **`100.0%`**, abstention band **`4.9%`**. Includes leave-one-field/snippet-out causal XAI attribution.
+- **Autonomous PAIR-Style AI Red-Teamer (`benchmark/auto_redteam.py`, [`reports/auto_redteam_report.md`](reports/auto_redteam_report.md)):** live `gemini-3.5-flash-lite` attacker adapted across `10` EN/FR/AR/Derja rounds (`chunk_and_reconstruct`, `homoglyph_obfuscation`, `unicode_fullwidth_evasion`, `nettoyage_menager_courtois`; `1` transient `503` reported honestly) — **`0/10` bypassed `v0.9.0`**.
+
+![AgentGuard v0.9.0 Frontier Agent Security Summary](docs/assets/frontier_v09.svg)
+
 ---
 
 ## Load Test & Reliability (Phase 8)
@@ -193,7 +204,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 ## Security, Observability & Operations
 
-- **Self-Hardening & Reliability (`v0.2.0`–`v0.8.0`):** secret/PII log redaction, **SHA-256 / HMAC-SHA256 tamper-evident audit hash chain** (`agentguard-verify-audit`, `AGENTGUARD_AUDIT_SIGNING_KEY`), ROT13/Caesar/split-secret DLP, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP, in-process / SQLite WAL / **distributed Redis + Postgres** backends (`agentguard[distributed]`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, **Trivy container scanning** (blocking fixable `HIGH`/`CRITICAL` pre-push), **Syft SPDX SBOM + Buildx provenance**, **Sigstore Cosign keyless OIDC image signing** (SHA-pinned actions), and Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- **Self-Hardening & Reliability (`v0.2.0`–`v0.9.0`):** secret/PII log redaction, **SHA-256 / HMAC-SHA256 tamper-evident audit hash chain** (`agentguard-verify-audit`, `AGENTGUARD_AUDIT_SIGNING_KEY`), ROT13/Caesar/split-secret DLP, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP, in-process / SQLite WAL / **distributed Redis + Postgres** backends (`agentguard[distributed]`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, **Trivy container scanning** (blocking fixable `HIGH`/`CRITICAL` pre-push), **Syft SPDX SBOM + Buildx provenance**, **Sigstore Cosign keyless OIDC image signing** (SHA-pinned actions), and Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
 - **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo), **native Prometheus `/metrics/prom`**, + Streamlit 1.69 dashboard with **Live feed** (hash-chain integrity status), **Before/After Duel** (real recorded Gemini attacks), **Interactive Playground**, **Traces**, and **Benchmarks** (ablation, red-team, judge showdown, Locust, fuzzer heatmap, ROC curve).
 - **Deployment:** live interactive dashboard on **Streamlit Community Cloud** at `https://agentguard-dashboard.streamlit.app` (`dashboard/requirements.txt`), live API on **Render Free** at `https://agentguard-firewall-api.onrender.com` (browsers receive a CSP-hardened HTML landing page on `GET /`; API callers receive JSON; `X-API-Key` required on `/v1/*`; `/health` & `/ready` public; synthetic demo mode enforced), multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, [`render.yaml`](render.yaml) blueprint, GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
 

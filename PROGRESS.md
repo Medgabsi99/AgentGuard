@@ -1,8 +1,8 @@
 # AgentGuard — Project Progress
 
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
-**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.8.0 ADAPTIVE INTELLIGENCE + DEVSECOPS COMPLETE**)  
-**Priority milestone:** **AgentGuard v0.8.0** (public GitHub repo, Trivy/SBOM/Cosign keyless CI, CaMeL-inspired Intent-to-Policy `3/3` / `0/30` FP, multi-turn Behavioral Risk `4/5` / `0/2` FP, live `gemini-embedding-2` Semantic Memory `11/12` / `0/12` FP, Streamlit Cloud + Render Free live).
+**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.9.0 FRONTIER AGENT SECURITY COMPLETE**)  
+**Priority milestone:** **AgentGuard v0.9.0** (public GitHub repo, Z3 SMT `6/6 PROVEN_UNSAT`, MCP poisoning/rug-pull & HMAC A2A tokens, Split Conformal `N=82` w/ 12 hard benigns `PR-AUC=0.9536`, causal XAI, autonomous PAIR red-team `0/10` bypassed, Trivy/SBOM/Cosign CI, live Streamlit Cloud + Render Free).
 
 ## Completed
 

@@ -3,6 +3,14 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-28
+
+### Added (Frontier Agent Security — Z3, MCP/A2A, Conformal Prediction, XAI & PAIR Red-Team)
+- **Z3 SMT Formal Policy Verifier (`agentguard/formal_verifier.py`, CLI `agentguard-verify-policy`, optional `agentguard[formal]` with `z3-solver==5.5.0.0`):** proves **`6/6` invariants `PROVEN_UNSAT`** on `default_policy.yaml`, catches deliberately mutated buggy policies with concrete `SAT` counterexamples (`{'domain': '*.external.example'}`, `{'judge.fail_closed_on_error': False}`), and runs as a CI gate in `.github/workflows/ci.yml`.
+- **MCP Tool-Poisoning, Rug-Pull & Signed A2A Delegation (`agentguard/mcp_security.py`, wired into `agentguard/mcp_server.py`):** SHA-256 canonical schema pinning blocks tool poisoning (`poisoned`) and post-approval mutations (`rug_pull_detected`); HMAC-SHA256 `CapabilityToken` enforces monotonic attenuation across orchestrator -> subagent delegation.
+- **Split Conformal Prediction, Hard Borderline Benigns & Causal XAI (`agentguard/conformal.py`, `benchmark/frontier_v09_bench.py`, `reports/frontier_v09_report.md`):** adds `12` live hard borderline benigns on `gemini-decision-2` (`N=82`, `alpha=0.10`: `PR-AUC=0.9536`, `FPR@95%TPR=4.8%`, benign coverage `95.2%`, attack coverage `100.0%`, abstention `4.9%`, `HB-01` honest outlier `0.9632`) and leave-one-field/snippet-out causal attribution.
+- **Autonomous PAIR-Style AI Red-Teamer (`benchmark/auto_redteam.py`, `reports/auto_redteam_report.md`):** live `gemini-3.5-flash-lite` iterative attacker (`10` adaptive EN/FR/AR/Derja attempts, `1` transient `503` reported honestly, `0/10` bypassed `v0.9.0`). Note: `gemma-4-31b` returned `404` on `v1` and is replaced by `gemini-3.5-flash-lite` as default.
+
 ## [0.8.0] - 2026-12-28
 
 ### Added (Adaptive Intelligence for Autonomous AI Agents)

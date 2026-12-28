@@ -1,6 +1,6 @@
 # AgentGuard — Operations Runbook
 
-**Version:** 0.8.0  
+**Version:** 0.9.0  
 **Owner:** Mohamed Gabsi (`@Medgabsi99`)  
 **Audience:** Any engineer operating, updating, monitoring, or troubleshooting AgentGuard.
 

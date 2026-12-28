@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentguard"
-version = "0.8.0"
+version = "0.9.0"
 description = "Layered security firewall for tool-calling AI agents with reproducible attack benchmarks."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -45,6 +45,7 @@ Changelog = "https://github.com/Medgabsi99/AgentGuard/blob/main/CHANGELOG.md"
 agentguard-api = "agentguard.api:main"
 agentguard-mcp = "agentguard.mcp_server:main"
 agentguard-verify-audit = "agentguard.audit_chain:main"
+agentguard-verify-policy = "agentguard.formal_verifier:main"
 
 [project.optional-dependencies]
 api = [
@@ -55,6 +56,9 @@ api = [
 distributed = [
     "psycopg[binary]>=3.2",
     "redis>=5.2",
+]
+formal = [
+    "z3-solver>=4.13",
 ]
 observability = [
     "opentelemetry-api>=1.28",

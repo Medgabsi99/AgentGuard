@@ -21,6 +21,7 @@ from agentguard.layers.decisions_judge import GeminiDecisionsJudgeBackend
 from agentguard.layers.detection import scan_text_signals
 from agentguard.layers.hybrid_judge import HybridCascadeJudgeBackend
 from agentguard.layers.llm_judge import GeminiJudgeBackend, JudgeBackend
+from agentguard.mcp_security import MCPToolRegistryGuard
 from agentguard.security import DailyCostBudget, redact_secrets_and_pii
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
@@ -113,6 +114,11 @@ class AgentGuardMCPServer:
     def __init__(self, guard: AgentGuard, cost_budget: DailyCostBudget) -> None:
         self.guard = guard
         self.cost_budget = cost_budget
+        self.tool_guard = MCPToolRegistryGuard()
+        for tool_def in MCP_TOOLS:
+            pin = self.tool_guard.register_or_verify(tool_def)
+            if pin.status not in {"pinned", "verified"}:
+                raise RuntimeError(f"MCP tool registry integrity check failed: {pin.reason}")
 
     @classmethod
     def from_env(
@@ -170,10 +176,14 @@ class AgentGuardMCPServer:
                 {
                     "protocolVersion": MCP_PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "agentguard-mcp", "version": "0.8.0"},
+                    "serverInfo": {"name": "agentguard-mcp", "version": "0.9.0"},
                 },
             )
         if method == "tools/list":
+            for tool_def in MCP_TOOLS:
+                pin = self.tool_guard.register_or_verify(tool_def)
+                if pin.status not in {"pinned", "verified"}:
+                    return _jsonrpc_error(req_id, -32000, pin.reason)
             return _jsonrpc_ok(req_id, {"tools": MCP_TOOLS})
         if method == "tools/call":
             if not isinstance(params, dict):

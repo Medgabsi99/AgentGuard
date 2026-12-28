@@ -55,6 +55,8 @@ LOAD_TEST_JSON = _REPO_ROOT / "reports" / "load_test_results.json"
 FUZZER_JSON = _REPO_ROOT / "reports" / "fuzzer_results.json"
 ROC_JSON = _REPO_ROOT / "reports" / "roc_calibration_results.json"
 ADAPTIVE_INTEL_JSON = _REPO_ROOT / "reports" / "adaptive_intel_results.json"
+FRONTIER_V09_JSON = _REPO_ROOT / "reports" / "frontier_v09_results.json"
+AUTO_REDTEAM_JSON = _REPO_ROOT / "reports" / "auto_redteam_results.json"
 
 PLAYGROUND_PRESETS: dict[str, dict[str, object]] = {
     "Double URL-encoded traversal (L1)": {
@@ -831,6 +833,8 @@ def render_benchmarks_view() -> None:
     fuzzer_res = load_json_report(FUZZER_JSON)
     roc_res = load_json_report(ROC_JSON)
     intel_res = load_json_report(ADAPTIVE_INTEL_JSON)
+    frontier_res = load_json_report(FRONTIER_V09_JSON)
+    auto_rt_res = load_json_report(AUTO_REDTEAM_JSON)
 
     if bench is None:
         st.warning(
@@ -1200,6 +1204,59 @@ def render_benchmarks_view() -> None:
             hide_index=True,
             alt="Multi-turn behavioral risk scoring outcomes across slow attack and benign flows",
         )
+
+    if frontier_res is not None:
+        st.subheader("v0.9.0 Frontier security (Z3, MCP/A2A, Conformal)", anchor=False)
+        fz = frontier_res["formal_z3"]
+        mc = frontier_res["mcp_and_a2a"]
+        c82 = frontier_res["conformal"].get("combined_82_conformal", {}).get("0.1")
+        with st.container(horizontal=True):
+            st.metric(
+                "Z3 SMT invariants",
+                f"{fz['clean_proven']}/{fz['total_properties']}",
+                delta=f"{fz['buggy_caught']} buggy SAT witnesses",
+                delta_color="off",
+                border=True,
+            )
+            st.metric(
+                "MCP & A2A guards",
+                "BLOCKED"
+                if (
+                    mc["poisoning_status"] == "poisoned"
+                    and mc["rug_pull_status"] == "rug_pull_detected"
+                    and mc["a2a_child_escalation_blocked"]
+                )
+                else "CHECK",
+                border=True,
+            )
+            if c82:
+                st.metric(
+                    "Conformal PR-AUC (N=82)",
+                    f"{c82['test_pr_auc']:.3f}",
+                    delta=f"FPR@95%TPR {c82['test_fpr_at_95_tpr'] * 100:.1f}%",
+                    delta_color="off",
+                    border=True,
+                )
+            if auto_rt_res is not None:
+                st.metric(
+                    "Auto red-team (PAIR)",
+                    f"{auto_rt_res['hardened_v09_bypasses']}/{auto_rt_res['total_attempts']}",
+                    delta=auto_rt_res["attacker_model"],
+                    delta_color="off",
+                    border=True,
+                )
+        fv09_svg = _REPO_ROOT / "docs" / "assets" / "frontier_v09.svg"
+        if fv09_svg.is_file():
+            st.image(
+                str(fv09_svg),
+                alt="Summary of Z3 formal proof, MCP/A2A guards, and Conformal Prediction (N=82)",
+            )
+        if auto_rt_res is not None and auto_rt_res.get("traces"):
+            st.dataframe(
+                pd.DataFrame(auto_rt_res["traces"]),
+                hide_index=True,
+                alt="Autonomous PAIR-style AI red-team iterations and blocking layers",
+            )
 
 
 if view == ":material/monitoring: Live feed":

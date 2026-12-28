@@ -1,6 +1,6 @@
 # AgentGuard — Threat Model
 
-**Version:** 0.8.0 (Adaptive Intelligence: Intent-to-Policy, Behavioral Risk, Semantic Memory + DevSecOps Supply Chain)  
+**Version:** 0.9.0 (Frontier Agent Security: Z3 SMT Proof, MCP/A2A Guards, Conformal Prediction, XAI & PAIR Red-Team)  
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
 **Scope:** AgentGuard firewall library (`agentguard/`), HTTP API (`agentguard/api.py`), observability dashboard (`dashboard/`), tracing (`agentguard/observability/`), and synthetic email target agent (`target_agent/`).
 

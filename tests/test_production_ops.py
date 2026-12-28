@@ -140,7 +140,7 @@ def test_api_ready_metrics_and_target_agent_service(tmp_path: Path) -> None:
     # Content-negotiated GET /: JSON for API callers, CSP-hardened HTML for browsers
     root_json = fw_client.get("/", headers={"Accept": "application/json"})
     assert root_json.status_code == 200
-    assert root_json.json()["version"] == "0.8.0"
+    assert root_json.json()["version"] == "0.9.0"
     root_html = fw_client.get("/", headers={"Accept": "text/html,application/xhtml+xml"})
     assert root_html.status_code == 200
     assert "text/html" in root_html.headers["content-type"]
