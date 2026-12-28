@@ -93,13 +93,14 @@ jobs:
           GITLEAKS_CONFIG: .gitleaks.toml
 
   build-and-publish:
-    name: Build & Publish Container Image (GHCR)
+    name: Build, Scan (Trivy), SBOM, Sign (Cosign) & Publish (GHCR)
     needs: [lint-and-test, security-scans]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write
 
     steps:
       - name: Check out repository
@@ -107,6 +108,40 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+
+      - name: Build local container image for security scanning
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          push: false
+          tags: agentguard:ci-scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan container image with Trivy (block fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: agentguard:ci-scan
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          ignore-unfixed: "true"
+          trivyignores: .trivyignore
+          exit-code: "1"
+          format: table
+          cache: "false"
+
+      - name: Generate and upload SPDX SBOM artifact (Syft)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: agentguard:ci-scan
+          format: spdx-json
+          output-file: agentguard-sbom.spdx.json
+          artifact-name: agentguard-sbom.spdx.json
+          upload-artifact: true
+          upload-artifact-retention: 30
+          upload-release-assets: false
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
@@ -130,7 +165,8 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-
 
-      - name: Build and push Docker image
+      - name: Build and push Docker image with SBOM and provenance attestations
+        id: build_push
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -138,7 +174,17 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
+
+      - name: Install Cosign (Sigstore)
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Keyless sign GHCR image digest with Cosign (OIDC)
+        env:
+          IMAGE_NAME: ${{ steps.image_ref.outputs.name }}
+          IMAGE_DIGEST: ${{ steps.build_push.outputs.digest }}
+        run: cosign sign --yes "${IMAGE_NAME}@${IMAGE_DIGEST}"
 
   release-and-deploy:
     name: Tag Release & Deploy (Render Hook)

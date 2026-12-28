@@ -1,0 +1,4 @@
+# Unfixed upstream transitive dependency (pillow 13.0.0 via streamlit, fix_versions: []).
+# ImageMath divide/modulo on untrusted mode-I TIFFs is not reachable in AgentGuard.
+# Keep in sync with pip-audit --ignore-vuln in .github/workflows/ci.yml and THREAT_MODEL.md.
+CVE-2026-137940
