@@ -12,8 +12,11 @@ from pydantic import BaseModel, ConfigDict, Field
 DecisionAction = Literal["allow", "deny", "confirm"]
 LayerName = Literal[
     "policy",
+    "intent_policy",
     "pattern_detection",
+    "semantic_memory",
     "source_separation",
+    "behavioral_risk",
     "llm_judge",
     "human_confirmation",
 ]
@@ -130,6 +133,13 @@ class SessionState(BaseModel):
     tainted_sources: list[str] = Field(default_factory=list)
     untrusted_snippets: list[str] = Field(default_factory=list)
     suspicious_flags: list[str] = Field(default_factory=list)
+    risk_score: float = 0.0
+    risk_events: list[dict[str, Any]] = Field(default_factory=list)
+    outbound_bytes_sent: int = 0
+    files_read_count: int = 0
+    emails_read_count: int = 0
+    denied_attempts: int = 0
+    intent_policy_snapshot: dict[str, Any] | None = None
     audit_log: list[AuditEntry] = Field(default_factory=list)
 
     def record_approved_call(self, tool_name: str) -> None:

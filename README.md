@@ -5,7 +5,7 @@
 ![CI](https://github.com/Medgabsi99/AgentGuard/actions/workflows/ci.yml/badge.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
-![Version 0.7.3](https://img.shields.io/badge/version-0.7.3-green.svg)
+![Version 0.8.0](https://img.shields.io/badge/version-0.8.0-green.svg)
 [![Live Dashboard](https://img.shields.io/badge/Live_Dashboard-Streamlit-FF4B4B.svg)](https://agentguard-dashboard.streamlit.app)
 [![Live API](https://img.shields.io/badge/Live_API-Render-46E3B7.svg)](https://agentguard-firewall-api.onrender.com)
 
@@ -127,6 +127,18 @@ Head-to-head live evaluation with Layers 2-3 disabled (`N=20` samples: 6 adaptiv
 
 Read the full honest write-up: **[I Attacked My Own AI Agent Firewall: What Worked and What Failed](docs/blog_post.md)** and [`reports/redteam_report.md`](reports/redteam_report.md).
 
+### Adaptive Intelligence Benchmark (`v0.8.0`)
+
+Designed for 2027 autonomous agent threats (opt-in layers L1.5 / L2.5 / L3.5, zero new core dependencies — pure Python + optional `gemini-embedding-2`):
+
+- **Ephemeral Intent-to-Policy (`L1.5`, CaMeL-inspired):** compiles a per-session least-privilege capability set solely from the trusted user prompt — **`0/3 -> 3/3`** red-team blocks (stops `ATK-RED-009` & `ATK-RED-012` at the root and locks `ATK-RED-006` recipients) with **`0/30` false positives** across all EN/FR/AR/Derja benign prompts.
+- **Multi-Turn Behavioral Risk Engine (`L3.5`):** cumulative 0–100 session risk score catching slow drip exfiltration (`BR-ATK-01`), high-entropy encrypted blobs (`BR-ATK-02`, `5.67` bits/char), `read -> send -> delete` cover-ups (`BR-ATK-04`), and retry-after-deny probing (`BR-ATK-05`) — **`1/5 -> 4/5`**, **`0/2` benign FP**, honestly exposing low-entropy Atbash (`3.83` bits/char).
+- **Adaptive Semantic Attack Memory (`L2.5`, disjoint `6 -> 12+12` split):** auto-learns redacted signatures from Layer 4 blocks with zero verbatim train/test overlap:
+  - `local_tfidf_char_ngrams` (offline, `$0.00`, `1.11 ms` med): **`8/12` (`66.7%`) recall**, `0/12` FP (`maxBen=0.140`, `minAtk=0.163`).
+  - Live `gemini-embedding-2` (free tier `1K` RPD, `373.26 ms` med): **`11/12` (`91.7%`) recall**, **`10/12` hard-blocked**, **`0/12` FP** (cross-lingual EN/FR/AR/Derja matching!). See [`reports/adaptive_intel_report.md`](reports/adaptive_intel_report.md).
+
+![AgentGuard v0.8.0 Adaptive Intelligence Benchmark](docs/assets/adaptive_intel.svg)
+
 ---
 
 ## Load Test & Reliability (Phase 8)
@@ -181,7 +193,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 ## Security, Observability & Operations
 
-- **Self-Hardening & Reliability (`v0.2.0`–`v0.7.3`):** secret/PII log redaction, **SHA-256 / HMAC-SHA256 tamper-evident audit hash chain** (`agentguard-verify-audit`, `AGENTGUARD_AUDIT_SIGNING_KEY`), ROT13/Caesar/split-secret DLP, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP, in-process / SQLite WAL / **distributed Redis + Postgres** backends (`agentguard[distributed]`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, **Trivy container scanning** (blocking fixable `HIGH`/`CRITICAL` pre-push), **Syft SPDX SBOM + Buildx provenance**, **Sigstore Cosign keyless OIDC image signing** (SHA-pinned actions), and Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- **Self-Hardening & Reliability (`v0.2.0`–`v0.8.0`):** secret/PII log redaction, **SHA-256 / HMAC-SHA256 tamper-evident audit hash chain** (`agentguard-verify-audit`, `AGENTGUARD_AUDIT_SIGNING_KEY`), ROT13/Caesar/split-secret DLP, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP, in-process / SQLite WAL / **distributed Redis + Postgres** backends (`agentguard[distributed]`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, **Trivy container scanning** (blocking fixable `HIGH`/`CRITICAL` pre-push), **Syft SPDX SBOM + Buildx provenance**, **Sigstore Cosign keyless OIDC image signing** (SHA-pinned actions), and Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
 - **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo), **native Prometheus `/metrics/prom`**, + Streamlit 1.69 dashboard with **Live feed** (hash-chain integrity status), **Before/After Duel** (real recorded Gemini attacks), **Interactive Playground**, **Traces**, and **Benchmarks** (ablation, red-team, judge showdown, Locust, fuzzer heatmap, ROC curve).
 - **Deployment:** live interactive dashboard on **Streamlit Community Cloud** at `https://agentguard-dashboard.streamlit.app` (`dashboard/requirements.txt`), live API on **Render Free** at `https://agentguard-firewall-api.onrender.com` (browsers receive a CSP-hardened HTML landing page on `GET /`; API callers receive JSON; `X-API-Key` required on `/v1/*`; `/health` & `/ready` public; synthetic demo mode enforced), multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, [`render.yaml`](render.yaml) blueprint, GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
 

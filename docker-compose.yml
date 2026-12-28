@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: agentguard:0.7.3
+    image: agentguard:0.8.0
     command:
       [
         "uvicorn",
@@ -48,7 +48,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: agentguard:0.7.3
+    image: agentguard:0.8.0
     ports:
       - "8000:8000"
     environment:
@@ -87,7 +87,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: agentguard:0.7.3
+    image: agentguard:0.8.0
     ports:
       - "8001:8001"
     command:
@@ -135,7 +135,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: agentguard:0.7.3
+    image: agentguard:0.8.0
     ports:
       - "8501:8501"
     command:

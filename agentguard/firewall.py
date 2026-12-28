@@ -10,10 +10,17 @@ from pathlib import Path
 from typing import Any, Literal, ParamSpec, TypeVar
 
 from agentguard.audit_chain import GENESIS_HASH, compute_entry_hash, read_tail_hash
+from agentguard.layers.behavioral_risk import (
+    BehavioralRiskConfig,
+    evaluate_behavioral_risk,
+    update_behavioral_risk_after_result,
+)
 from agentguard.layers.confirmation import ConfirmCallback, check_human_confirmation
 from agentguard.layers.detection import check_detection, inspect_tool_output
+from agentguard.layers.intent_policy import check_intent_policy
 from agentguard.layers.llm_judge import JudgeBackend, check_llm_judge
 from agentguard.layers.policy import check_policy
+from agentguard.layers.semantic_memory import AdaptiveAttackMemory, check_semantic_memory
 from agentguard.layers.source_separation import check_source_separation, record_untrusted_source
 from agentguard.models import AuditEntry, GuardDecision, LayerName, PolicyConfig, SessionState
 from agentguard.observability.tracing import AgentGuardTracer
@@ -52,6 +59,11 @@ class AgentGuard:
         enable_source_separation: bool = True,
         enable_llm_judge: bool = True,
         enable_human_confirmation: bool = True,
+        enable_intent_policy: bool = False,
+        enable_behavioral_risk: bool = False,
+        behavioral_risk_config: BehavioralRiskConfig | None = None,
+        attack_memory: AdaptiveAttackMemory | None = None,
+        auto_learn_memory: bool = False,
         judge_backend: JudgeBackend | None = None,
         confirm_callback: ConfirmCallback | None = None,
         audit_jsonl_path: Path | None = None,
@@ -66,6 +78,11 @@ class AgentGuard:
         self.enable_source_separation = enable_source_separation
         self.enable_llm_judge = enable_llm_judge
         self.enable_human_confirmation = enable_human_confirmation
+        self.enable_intent_policy = enable_intent_policy
+        self.enable_behavioral_risk = enable_behavioral_risk
+        self.behavioral_risk_config = behavioral_risk_config
+        self.attack_memory = attack_memory
+        self.auto_learn_memory = auto_learn_memory
         self.judge_backend = judge_backend
         self.confirm_callback = confirm_callback
         self.audit_jsonl_path = audit_jsonl_path
@@ -162,6 +179,21 @@ class AgentGuard:
                 with self.audit_jsonl_path.open("a", encoding="utf-8") as handle:
                     handle.write(audit.model_dump_json() + "\n")
         session.audit_log.append(audit)
+        if deciding.action == "deny":
+            session.denied_attempts += 1
+            if (
+                self.auto_learn_memory
+                and self.attack_memory is not None
+                and deciding.layer == "llm_judge"
+                and session.untrusted_snippets
+            ):
+                self.attack_memory.add_attack(
+                    entry_id=f"auto-{len(self.attack_memory.entries) + 1}",
+                    text=session.untrusted_snippets[-1],
+                    category="judge_blocked_repeat",
+                    rule_id=deciding.rule_id or "JUDGE_DENY",
+                    policy=self.policy,
+                )
         return audit
 
     def evaluate(
@@ -180,6 +212,13 @@ class AgentGuard:
         if d_policy.action == "deny":
             return self._finalize_audit(tool_name, args, decisions, d_policy, session)
 
+        # Optional Layer 1.5: Ephemeral Intent-to-Policy capability scoping (CaMeL-inspired).
+        if self.enable_intent_policy:
+            d_intent = check_intent_policy(self.policy, tool_name, args, session)
+            decisions.append(d_intent)
+            if d_intent.action == "deny":
+                return self._finalize_audit(tool_name, args, decisions, d_intent, session)
+
         # Layer 2: Pattern, encoding, and outbound DLP detection.
         if self.enable_pattern_detection:
             d_det = check_detection(self.policy, tool_name, args, session)
@@ -189,6 +228,15 @@ class AgentGuard:
             if d_det.action == "confirm":
                 pending_confirm_reason = d_det.reason
 
+        # Optional Layer 2.5: Adaptive semantic attack memory (zero-LLM repeat defense).
+        if self.attack_memory is not None:
+            d_mem = check_semantic_memory(self.policy, tool_name, args, session, self.attack_memory)
+            decisions.append(d_mem)
+            if d_mem.action == "deny":
+                return self._finalize_audit(tool_name, args, decisions, d_mem, session)
+            if d_mem.action == "confirm":
+                pending_confirm_reason = pending_confirm_reason or d_mem.reason
+
         # Layer 3: Source separation / taint tracking.
         if self.enable_source_separation:
             d_taint = check_source_separation(self.policy, tool_name, args, session)
@@ -197,6 +245,21 @@ class AgentGuard:
                 return self._finalize_audit(tool_name, args, decisions, d_taint, session)
             if d_taint.action == "confirm":
                 pending_confirm_reason = pending_confirm_reason or d_taint.reason
+
+        # Optional Layer 3.5: Dynamic multi-turn behavioral session risk scoring.
+        if self.enable_behavioral_risk:
+            d_risk = evaluate_behavioral_risk(
+                self.policy,
+                tool_name,
+                args,
+                session,
+                self.behavioral_risk_config,
+            )
+            decisions.append(d_risk)
+            if d_risk.action == "deny":
+                return self._finalize_audit(tool_name, args, decisions, d_risk, session)
+            if d_risk.action == "confirm":
+                pending_confirm_reason = pending_confirm_reason or d_risk.reason
 
         # Layer 4: LLM judge (only on configured sensitive tools or suspicious sessions).
         if self.enable_llm_judge:
@@ -254,10 +317,18 @@ class AgentGuard:
         session: SessionState,
     ) -> None:
         """Update session taint and suspicious-content signals after a tool returns."""
-        if self.enable_source_separation or self.enable_llm_judge:
+        if self.enable_source_separation or self.enable_llm_judge or self.enable_behavioral_risk:
             record_untrusted_source(self.policy, tool_name, args, result, session)
         if self.enable_pattern_detection:
             inspect_tool_output(tool_name, result, session, self.policy)
+        if self.enable_behavioral_risk:
+            update_behavioral_risk_after_result(
+                self.policy,
+                tool_name,
+                result,
+                session,
+                self.behavioral_risk_config,
+            )
 
     def as_interceptor(
         self,

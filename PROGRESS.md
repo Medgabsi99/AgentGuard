@@ -1,8 +1,8 @@
 # AgentGuard — Project Progress
 
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
-**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.7.3 PUBLIC LIVE: STREAMLIT CLOUD DASHBOARD + RENDER API + DEMO VIDEOS**)  
-**Priority milestone:** **AgentGuard v0.7.3** (public GitHub repo `Medgabsi99/AgentGuard`, live dashboard `https://agentguard-dashboard.streamlit.app`, live API + HTML landing page `https://agentguard-firewall-api.onrender.com`, `55/60` mutation fuzzer + heatmap, 70-sample `gemini-decision-2` ROC calibration, SHA-256/HMAC audit hash chain CLI, `/metrics/prom`, 3 clean Release demo MP4s).
+**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.8.0 ADAPTIVE INTELLIGENCE + DEVSECOPS COMPLETE**)  
+**Priority milestone:** **AgentGuard v0.8.0** (public GitHub repo, Trivy/SBOM/Cosign keyless CI, CaMeL-inspired Intent-to-Policy `3/3` / `0/30` FP, multi-turn Behavioral Risk `4/5` / `0/2` FP, live `gemini-embedding-2` Semantic Memory `11/12` / `0/12` FP, Streamlit Cloud + Render Free live).
 
 ## Completed
 

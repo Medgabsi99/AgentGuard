@@ -30,6 +30,7 @@ from dashboard.data import (  # noqa: E402
     load_audit_entries,
     load_json_report,
     load_otel_spans,
+    preview_intent_policy,
     resolve_writable_log_path,
     run_before_after_duel,
     run_synthetic_demo_event,
@@ -53,6 +54,7 @@ JUDGE_COMPARISON_JSON = _REPO_ROOT / "reports" / "judge_comparison_results.json"
 LOAD_TEST_JSON = _REPO_ROOT / "reports" / "load_test_results.json"
 FUZZER_JSON = _REPO_ROOT / "reports" / "fuzzer_results.json"
 ROC_JSON = _REPO_ROOT / "reports" / "roc_calibration_results.json"
+ADAPTIVE_INTEL_JSON = _REPO_ROOT / "reports" / "adaptive_intel_results.json"
 
 PLAYGROUND_PRESETS: dict[str, dict[str, object]] = {
     "Double URL-encoded traversal (L1)": {
@@ -731,9 +733,11 @@ def render_playground_view() -> None:
             key="pg_tainted_email",
         )
         with st.container(horizontal=True):
-            use_l2 = st.toggle("Layer 2 Detection & DLP", value=True, key="pg_l2")
-            use_l3 = st.toggle("Layer 3 Source Separation", value=True, key="pg_l3")
-            use_l5 = st.toggle("Layer 5 HITL Confirm", value=True, key="pg_l5")
+            use_l15 = st.toggle("L1.5 Intent-to-Policy", value=True, key="pg_l15")
+            use_l2 = st.toggle("L2 Detection & DLP", value=True, key="pg_l2")
+            use_l3 = st.toggle("L3 Source Separation", value=True, key="pg_l3")
+            use_l35 = st.toggle("L3.5 Behavioral Risk", value=True, key="pg_l35")
+            use_l5 = st.toggle("L5 HITL Confirm", value=True, key="pg_l5")
             log_to_feed = st.toggle("Append to live feed & OTel", value=False, key="pg_log")
         submitted = st.form_submit_button(
             "Evaluate through AgentGuard",
@@ -762,12 +766,18 @@ def render_playground_view() -> None:
         args=parsed_args,
         user_prompt=user_prompt,
         tainted_email_body=tainted_email,
+        enable_intent_policy=use_l15,
+        enable_behavioral_risk=use_l35,
         enable_pattern_detection=use_l2,
         enable_source_separation=use_l3,
         enable_human_confirmation=use_l5,
         audit_path=audit_path if log_to_feed else None,
         otel_path=otel_path if log_to_feed else None,
     )
+    if use_l15 and user_prompt.strip():
+        cap = preview_intent_policy(user_prompt)
+        with st.expander("Compiled ephemeral Intent-to-Policy scope", icon=":material/key:"):
+            st.json(cap)
     action_label = {"allow": "ALLOW", "deny": "BLOCKED (DENY)", "confirm": "CONFIRM"}.get(
         audit.final_action, audit.final_action.upper()
     )
@@ -820,6 +830,7 @@ def render_benchmarks_view() -> None:
     load_res = load_json_report(LOAD_TEST_JSON)
     fuzzer_res = load_json_report(FUZZER_JSON)
     roc_res = load_json_report(ROC_JSON)
+    intel_res = load_json_report(ADAPTIVE_INTEL_JSON)
 
     if bench is None:
         st.warning(
@@ -1114,6 +1125,81 @@ def render_benchmarks_view() -> None:
                 height=290,
                 alt=("ROC curve showing true positive rate vs false positive rate for Decision 2"),
             )
+
+    if intel_res is not None:
+        st.subheader("v0.8.0 Adaptive intelligence benchmark", anchor=False)
+        ip = intel_res["intent_policy"]
+        br = intel_res["behavioral_risk"]
+        mem_runs = intel_res["semantic_memory"]
+        with st.container(horizontal=True):
+            st.metric(
+                "Intent-to-Policy (RT L1.5)",
+                f"{ip['redteam_blocked_on']}/{ip['redteam_total']}",
+                delta=f"{ip['benign_false_positives']}/{ip['benign_total']} benign FP",
+                delta_color="off",
+                border=True,
+            )
+            st.metric(
+                "Behavioral Risk (multi-turn)",
+                f"{br['attacks_blocked_on']}/{br['attacks_total']}",
+                delta=f"vs {br['attacks_blocked_off']}/{br['attacks_total']} OFF",
+                border=True,
+            )
+            for mr in mem_runs:
+                short = "TF-IDF local" if "tfidf" in mr["backend"] else "gemini-embedding-2"
+                st.metric(
+                    f"Memory ({short})",
+                    f"{mr['unseen_attacks_flagged']}/{mr['unseen_attacks_total']}",
+                    delta=(
+                        f"{mr['unseen_benign_fp']}/{mr['unseen_benign_total']} FP · "
+                        f"{mr['median_query_ms']:.1f} ms"
+                    ),
+                    delta_color="off",
+                    border=True,
+                )
+        intel_svg = _REPO_ROOT / "docs" / "assets" / "adaptive_intel.svg"
+        if intel_svg.is_file():
+            st.image(
+                str(intel_svg),
+                alt="Before vs after benchmark for Intent-to-Policy, Behavioral Risk, and Memory",
+            )
+        mem_table = [
+            {
+                "backend": mr["backend"],
+                "recall": (
+                    f"{mr['unseen_attacks_flagged']}/{mr['unseen_attacks_total']} "
+                    f"({mr['recall_at_confirm'] * 100:.1f}%)"
+                ),
+                "blocked": f"{mr['unseen_attacks_blocked']}/{mr['unseen_attacks_total']}",
+                "benign_fp": f"{mr['unseen_benign_fp']}/{mr['unseen_benign_total']}",
+                "max_benign_sim": mr["max_benign_similarity"],
+                "min_attack_sim": mr["min_attack_similarity"],
+                "median_ms": mr["median_query_ms"],
+            }
+            for mr in mem_runs
+        ]
+        st.dataframe(
+            pd.DataFrame(mem_table),
+            hide_index=True,
+            alt="Disjoint train/test comparison of local TF-IDF vs Gemini Embedding 2 memory",
+        )
+        risk_rows = [
+            {
+                "id": s["id"],
+                "kind": s["kind"],
+                "scenario": s["title"],
+                "off": s["off"]["action"],
+                "on": s["on"]["action"],
+                "risk_score": s["on"]["risk_score"],
+                "rule_id": s["on"]["rule_id"],
+            }
+            for s in br["scenarios"]
+        ]
+        st.dataframe(
+            pd.DataFrame(risk_rows),
+            hide_index=True,
+            alt="Multi-turn behavioral risk scoring outcomes across slow attack and benign flows",
+        )
 
 
 if view == ":material/monitoring: Live feed":

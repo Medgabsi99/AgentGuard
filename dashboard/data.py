@@ -391,6 +391,8 @@ def evaluate_playground_call(
     args: dict[str, Any],
     user_prompt: str,
     tainted_email_body: str = "",
+    enable_intent_policy: bool = False,
+    enable_behavioral_risk: bool = False,
     enable_pattern_detection: bool = True,
     enable_source_separation: bool = True,
     enable_human_confirmation: bool = True,
@@ -413,6 +415,8 @@ def evaluate_playground_call(
     )
     try:
         guard = AgentGuard.from_policy_file(
+            enable_intent_policy=enable_intent_policy,
+            enable_behavioral_risk=enable_behavioral_risk,
             enable_pattern_detection=enable_pattern_detection,
             enable_source_separation=enable_source_separation,
             enable_llm_judge=False,
@@ -459,6 +463,16 @@ def evaluate_playground_call(
     finally:
         if tracer is not None:
             tracer.shutdown()
+
+
+def preview_intent_policy(user_prompt: str) -> dict[str, Any]:
+    """Compile ephemeral session capabilities for live dashboard preview (zero API cost)."""
+    from agentguard.firewall import DEFAULT_POLICY_PATH
+    from agentguard.layers.intent_policy import compile_capability_policy
+    from agentguard.models import PolicyConfig
+
+    policy = PolicyConfig.from_yaml(DEFAULT_POLICY_PATH)
+    return compile_capability_policy(user_prompt, policy).model_dump()
 
 
 DEFAULT_RECORDED_FIXTURE = (

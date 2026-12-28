@@ -3,7 +3,13 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.0] - 2026-12-28
+
+### Added (Adaptive Intelligence for Autonomous AI Agents)
+- **Ephemeral Intent-to-Policy compiler (`agentguard/layers/intent_policy.py`, optional L1.5):** CaMeL-inspired per-session capability scoping compiled strictly from the trusted EN/FR/AR/Derja user prompt (removes unrequested sensitive tools and locks recipients/delete paths). Cuts worst-case isolated red-team bypasses from `0/3 -> 3/3` blocked (stopping `ATK-RED-009` & `ATK-RED-012` deterministically) with **`0/30` benign false positives**.
+- **Multi-turn Behavioral Risk Engine (`agentguard/layers/behavioral_risk.py`, optional L3.5):** dynamic 0–100 cumulative session risk scoring detecting slow drip exfiltration, high-entropy opaque blobs (`5.67` bits/char), `read -> send -> delete` cover-up chains, and retry-after-deny probing (**`1/5 -> 4/5`**, `0/2` benign FP; honestly leaves low-entropy Atbash `3.83` bits/char exposed). Fixed `AgentGuard.record_tool_result` so taint recording runs whenever `enable_behavioral_risk=True`.
+- **Adaptive Semantic Attack Memory (`agentguard/layers/semantic_memory.py`, optional L2.5):** pure-Python multilingual char n-gram TF-IDF + pluggable `GeminiEmbeddingBackend` (`gemini-embedding-2`, 1K RPD free tier) with secret redaction before JSONL persistence and `auto_learn_memory` from Layer 4 blocks. Disjoint benchmark (`6` prototypes -> `12` unseen EN/FR/AR/Derja paraphrases + `12` unseen benigns): `local_tfidf_char_ngrams` **`8/12` (`66.7%`) recall, `0/12` FP, `1.11 ms`**; live `gemini-embedding-2` **`11/12` (`91.7%`) recall, `10/12` hard-blocked, `0/12` FP, `373.26 ms`**.
+- **Benchmark & Dashboard (`benchmark/adaptive_intel_bench.py`, `reports/adaptive_intel_report.md`, `docs/assets/adaptive_intel.svg`):** added L1.5 / L3.5 toggles + live compiled capability JSON preview in **Playground**, and v0.8.0 Adaptive Intelligence KPIs, SVG chart, and tables in **Benchmarks**.
 
 ### Added (DevSecOps Supply-Chain Hardening)
 - **Container scanning, SBOM, provenance & keyless signing (`.github/workflows/ci.yml`, `.trivyignore`):**
