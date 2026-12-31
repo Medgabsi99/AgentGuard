@@ -33,8 +33,29 @@ def test_mcp_initialize_list_and_tool_calls() -> None:
 
     list_resp = server.handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert list_resp is not None
-    tool_names = {t["name"] for t in list_resp["result"]["tools"]}
-    assert tool_names == {"agentguard_evaluate", "agentguard_scan_text", "agentguard_budget"}
+    tools_by_name = {t["name"]: t for t in list_resp["result"]["tools"]}
+    assert set(tools_by_name) == {
+        "agentguard_evaluate",
+        "agentguard_scan_text",
+        "agentguard_budget",
+    }
+    expected_hints = {"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"}
+    for name, tool in tools_by_name.items():
+        hints = tool.get("annotations")
+        assert isinstance(hints, dict), f"{name} missing MCP annotations"
+        assert set(hints.keys()) == expected_hints
+        assert all(isinstance(v, bool) for v in hints.values())
+        assert hints["readOnlyHint"] is True
+        assert hints["destructiveHint"] is False
+        assert hints["idempotentHint"] is True
+    assert tools_by_name["agentguard_evaluate"]["annotations"]["openWorldHint"] is True
+    assert tools_by_name["agentguard_scan_text"]["annotations"]["openWorldHint"] is False
+    assert tools_by_name["agentguard_budget"]["annotations"]["openWorldHint"] is False
+
+    # Mutating an annotation hint post-pinning must trigger rug-pull detection.
+    tampered = dict(tools_by_name["agentguard_budget"])
+    tampered["annotations"] = {**tampered["annotations"], "destructiveHint": True}
+    assert server.tool_guard.register_or_verify(tampered).status == "rug_pull_detected"
 
     # Allowed benign call
     ok_call = server.handle_message(
@@ -124,7 +145,7 @@ def test_pyproject_is_pypi_ready_and_ships_default_policy() -> None:
     data = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))
     project = data["project"]
     assert project["name"] == "agentguard"
-    assert project["version"] == "0.9.0"
+    assert project["version"] == "0.9.1"
     assert "agentguard-api" in project["scripts"]
     assert "agentguard-mcp" in project["scripts"]
     assert "Repository" in project["urls"]

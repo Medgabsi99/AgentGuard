@@ -3,6 +3,12 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.1] - 2026-12-31
+
+### Added & Hardened (MCP Spec Tool Annotations)
+- **Explicit MCP tool `annotations` (`agentguard/mcp_server.py`):** added all four boolean MCP hint flags (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) to `agentguard_evaluate` (`openWorldHint: true` for optional live judge), `agentguard_scan_text` (`openWorldHint: false`), and `agentguard_budget` (`openWorldHint: false`) for full compatibility with MCP clients and directories (OpenAI, Claude, Cursor, M8ven).
+- **Annotation-inclusive rug-pull hashing (`agentguard/mcp_security.py`):** `canonical_tool_hash()` now hashes `annotations` alongside `name`, `description`, and `inputSchema`, blocking silent post-pinning flips of safety hints (e.g. `destructiveHint: false -> true`).
+
 ## [0.9.0] - 2026-12-28
 
 ### Added (Frontier Agent Security — Z3, MCP/A2A, Conformal Prediction, XAI & PAIR Red-Team)

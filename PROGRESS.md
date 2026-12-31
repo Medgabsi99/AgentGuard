@@ -1,8 +1,8 @@
 # AgentGuard — Project Progress
 
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
-**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.9.0 FRONTIER AGENT SECURITY COMPLETE**)  
-**Priority milestone:** **AgentGuard v0.9.0** (public GitHub repo, Z3 SMT `6/6 PROVEN_UNSAT`, MCP poisoning/rug-pull & HMAC A2A tokens, Split Conformal `N=82` w/ 12 hard benigns `PR-AUC=0.9536`, causal XAI, autonomous PAIR red-team `0/10` bypassed, Trivy/SBOM/Cosign CI, live Streamlit Cloud + Render Free).
+**Current phase:** Phase 9 — Packaging & Publication (**ALL PHASES 0–9 + v0.9.1 COMPLETE: MCP TOOL ANNOTATIONS & RUG-PULL PINNING**)  
+**Priority milestone:** **AgentGuard v0.9.1** (public GitHub repo, MCP `readOnlyHint`/`destructiveHint`/`idempotentHint`/`openWorldHint` annotations hashed against rug-pulls, Z3 SMT `6/6 PROVEN_UNSAT`, Split Conformal `N=82` `PR-AUC=0.9536`, autonomous PAIR red-team `0/10` bypassed, Trivy/SBOM/Cosign CI, live Streamlit Cloud + Render Free).
 
 ## Completed
 

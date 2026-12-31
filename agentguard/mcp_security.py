@@ -39,11 +39,12 @@ class ToolPinResult(BaseModel):
 
 
 def canonical_tool_hash(tool_def: dict[str, Any]) -> str:
-    """Return deterministic SHA-256 hash over an MCP tool's name, description, and schema."""
+    """Return deterministic SHA-256 hash over an MCP tool's metadata, schema, and annotations."""
     canonical_obj = {
         "name": str(tool_def.get("name", "")),
         "description": str(tool_def.get("description", "")),
         "inputSchema": tool_def.get("inputSchema", {}),
+        "annotations": tool_def.get("annotations", {}),
     }
     raw = json.dumps(canonical_obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()

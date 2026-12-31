@@ -67,7 +67,7 @@ from agentguard.security import (
     verify_secret_token,
 )
 
-__version__ = "0.9.0"
+__version__ = "0.9.1"
 
 __all__ = [
     "DEFAULT_POLICY_PATH",

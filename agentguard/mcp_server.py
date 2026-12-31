@@ -64,6 +64,12 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["tool_name"],
             "additionalProperties": False,
         },
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": True,
+        },
     },
     {
         "name": "agentguard_scan_text",
@@ -80,6 +86,12 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["text"],
             "additionalProperties": False,
         },
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
     },
     {
         "name": "agentguard_budget",
@@ -88,6 +100,12 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {},
             "additionalProperties": False,
+        },
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
         },
     },
 ]
@@ -176,7 +194,7 @@ class AgentGuardMCPServer:
                 {
                     "protocolVersion": MCP_PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "agentguard-mcp", "version": "0.9.0"},
+                    "serverInfo": {"name": "agentguard-mcp", "version": "0.9.1"},
                 },
             )
         if method == "tools/list":
