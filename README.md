@@ -212,7 +212,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 - [`docs/blog_post.md`](docs/blog_post.md) — ~1,000-word technical post (*"I Attacked My Own AI Agent Firewall"*)
 - [`docs/demo_video_script.md`](docs/demo_video_script.md) — 2-minute video demo script
-- [`docs/career_kit.md`](docs/career_kit.md) — 3-line CV/LinkedIn summary + 18 interview Q&As
+- [`docs/career_kit.md`](docs/career_kit.md) — CV/LinkedIn summary, copy-paste bullets, launch post template & 22 interview Q&As
 - [`attacks/README.md`](attacks/README.md) — Benchmark taxonomy sources & licenses (AgentDojo, InjecAgent, BIPIA, OWASP LLM01)
 - [`THREAT_MODEL.md`](THREAT_MODEL.md) · [`RUNBOOK.md`](RUNBOOK.md) · [`CHANGELOG.md`](CHANGELOG.md)
 

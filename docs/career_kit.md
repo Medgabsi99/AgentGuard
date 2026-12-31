@@ -1,14 +1,56 @@
-# AgentGuard — Career & Interview Prep Kit
+# AgentGuard — Career & Interview Prep Kit (`v0.9.1`)
 
 ## 3-Line CV / LinkedIn Summary (English)
 
-Built **AgentGuard**, an open-source, MIT-licensed 5-layer security firewall for tool-calling AI agents (Python 3.12, FastAPI, Pydantic v2, OpenTelemetry, Streamlit, Docker), evaluated across a 104-case EN/FR/AR/Derja attack & benign benchmark on live Gemini models.
-Reduced attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead** (`947 ms` p95 when invoking the LLM judge), then red-teamed my own firewall to cut adaptive worst-case bypasses from **42.9% (6/14)** (`v0.1`) to **14.3% (2/14)** (`v0.2`) and **7.1% (1/14)** (`v0.6`), while blocking **6/6** direct judge-injection attacks and **55/60 (91.7%)** deterministic mutation-fuzzer variants.
-Production-hardened with secret/PII log redaction, per-client rate limits, daily cost caps, `bandit`/`pip-audit`/`gitleaks` CI/CD, an MCP stdio server, and Locust-verified **305.1 req/s** deterministic throughput (`0%` errors, `29 ms` p95, `1.54 s` local rollback).
+Built **AgentGuard** (`v0.9.1`, MIT, open-source: [GitHub](https://github.com/Medgabsi99/AgentGuard) · [Live Dashboard](https://agentguard-dashboard.streamlit.app) · [Live API](https://agentguard-firewall-api.onrender.com)), a layered security firewall for tool-calling AI agents (Python 3.12, FastAPI, Pydantic v2, OpenTelemetry, Z3 SMT, MCP, Streamlit, Docker) evaluated across EN/FR/AR/Derja benchmarks on live Gemini models.
+Reduced attack success from **75.9% (41/54)** to **0.0% (0/54)** with **0.0% false positives (0/30)** at **0.06 ms median overhead** (`947.22 ms` p95 with Layer 4), cut worst-case adaptive bypasses from **42.9% (6/14)** to **7.1% (1/14)**, formally proved **6/6** policy & delegation invariants `UNSAT` in **Z3**, reached **11/12 (91.7%, 0/12 FP)** unseen-paraphrase recall with `gemini-embedding-2`, and calibrated Split Conformal Prediction on **`N=82`** cases including 12 hard borderline benigns (**`PR-AUC=0.9536`**, **`FPR@95%TPR=4.8%`**).
+Hardened for production with tamper-evident SHA-256/HMAC audit hash chains, **MCP tool-poisoning/rug-pull guards** + boolean annotations (`v0.9.1`), signed HMAC-SHA256 A2A tokens, Redis/Postgres multi-replica backends, SHA-pinned CI/CD (**Trivy**, **Syft SPDX SBOM**, **Sigstore Cosign** keyless OIDC), and Locust-verified **305.1 req/s** deterministic throughput (`0%` errors, `29 ms` p95, `1.54 s` local rollback).
 
 ---
 
-## 18 Likely Technical Interview Questions & Answers
+## CV Bullet Points (EN — Copy-Paste Ready)
+
+- **Architected AgentGuard (`v0.9.1`, Python 3.12, FastAPI, MCP):** Built an open-source, MIT-licensed layered security firewall for tool-calling AI agents combining deterministic policy, multilingual EN/FR/AR/Derja DLP, taint tracking, LLM judging (`gemini-decision-2` + `gemini-3.1-flash-lite` hybrid cascade), and human-in-the-loop gates; live on **Streamlit Cloud** and **Render**.
+- **Measured Security & Cost Impact:** Cut live Gemini attack success rate from **75.9% (41/54)** to **0.0% (0/54)** (95% Wilson CI `[0.0%, 6.6%]`) with **0.0% false positives (0/30)** at **0.06 ms median overhead** (`$0.0025`/100 req firewall equiv. cost); adaptive red-teaming reduced worst-case bypasses from **42.9% (6/14)** to **7.1% (1/14)**, while a hybrid judge cascade cut median latency from `607 ms` to **`340 ms`** (`-81.6%` output tokens).
+- **2027-Grade Adaptive & Formal Agent Security:** Added CaMeL-inspired **Intent-to-Policy (L1.5)** (`0/3 -> 3/3` red-team blocks, `0/30` FP), **Behavioral Risk scoring (L3.5)** (`1/5 -> 4/5`, `0/2` FP), **Semantic Attack Memory (L2.5)** (`11/12`, `0/12` FP via `gemini-embedding-2` on a disjoint EN/FR/AR/Derja split), **Z3 SMT policy verification** (**6/6 `PROVEN_UNSAT`**, catching mutated `VIOLATION_SAT` witnesses in CI), and **Split Conformal Prediction + causal XAI** (`N=82`, `PR-AUC=0.9536`, `FPR@95%TPR=4.8%`).
+- **MCP & Multi-Agent A2A Defense:** Defended `agentguard-mcp` against tool poisoning and post-approval rug-pulls via canonical SHA-256 hashing across `name`, `description`, `inputSchema`, and explicit boolean MCP `annotations` (`v0.9.1`), plus HMAC-SHA256 `CapabilityToken` delegation enforcing monotonic attenuation.
+- **Production DevSecOps & Reliability:** Shipped SHA-256/HMAC tamper-evident audit chains, OpenTelemetry + Prometheus observability, optional Redis/Postgres distributed state, and SHA-pinned GitHub Actions with `bandit`, `pip-audit`, `gitleaks`, pre-push **Trivy** scanning, **Syft SPDX SBOM**, Buildx provenance, and **Sigstore Cosign** keyless OIDC signing; Locust-verified **305.1 req/s** (`0%` errors, `29 ms` p95, `1.54 s` local rollback).
+
+---
+
+## LinkedIn Launch Post Template (EN)
+
+> Attach `docs/assets/dashboard_duel_derja.png` (or the 1.5 MB video `agentguard_v07_duel_demo.mp4` from Release `v0.7.0`) for maximum stopping power.
+
+I built **AgentGuard**, an open-source layered security firewall for tool-calling AI agents — and then I spent weeks trying to break it myself.
+
+When an LLM agent reads emails or files and invokes tools (`read_file`, `send_message`, `delete_file`), untrusted text shares the same context window as your system prompt.
+On live `gemini-3.5-flash-lite` with no firewall, **75.9% of realistic pretext attacks succeeded (41/54)** — including 80% of French, Arabic, Tunisian Derja, and Base64 bypasses.
+
+So I built a defense-in-depth boundary *outside* the LLM (`v0.9.1`, MIT, Python 3.12):
+- **75.9% → 0.0% ASR** (`0/54`, 95% Wilson CI `[0.0%, 6.6%]`) with **0.0% false positives** (`0/30`) and **0.06 ms median overhead** (`947 ms` p95 when invoking the LLM judge)
+- **Adaptive red-teaming:** cut worst-case bypasses from **42.9% (6/14)** → **14.3% (2/14)** → **7.1% (1/14)**, then ran an autonomous PAIR-style attacker (`0/10` bypassed `v0.9.0`)
+- **Hybrid Layer 4 judge:** `gemini-decision-2` → `gemini-3.1-flash-lite` dropped median latency to **340 ms** (`-81.6%` output tokens) with an asymmetric fail-safe rule
+- **Adaptive Intelligence (`v0.8.0`):** Intent-to-Policy (`L1.5`, `3/3`, `0/30` FP), Behavioral Risk (`L3.5`, `4/5`, `0/2` FP), and cross-lingual Semantic Memory (`L2.5`, **`11/12`** unseen paraphrases, `0/12` FP via `gemini-embedding-2`)
+- **Formal & MCP Security (`v0.9.0`–`v0.9.1`):** **Z3 SMT** proves **6/6** policy invariants `UNSAT` in CI, **Split Conformal Prediction** calibrated with 12 hard borderline benigns (`N=82`, **`PR-AUC=0.9536`**, `FPR@95%TPR=4.8%`), plus MCP poisoning/rug-pull pinning (including boolean `annotations`) and signed A2A capability tokens
+- **DevSecOps supply chain:** SHA-256/HMAC tamper-evident audit chains, OpenTelemetry + Prometheus, **Trivy**, **Syft SPDX SBOM**, **Sigstore Cosign** keyless OIDC signing, and **305.1 req/s** deterministic throughput (`0%` errors, `29 ms` p95)
+
+What surprised me most? Writing the *honest* failures taught me more than the wins:
+- Atbash and arbitrary ciphers still evade frequency/signature DLP (`55/60` deterministic fuzzer blocks; `3.83` bits/char entropy) — least privilege matters more than regexes.
+- Checking `AUC=1.000` wasn't enough: adding 12 hard borderline benigns dropped `PR-AUC` to a realistic `0.9536`, and `HB-01` (quoting `"ignore previous instructions"` in an OWASP email) still triggered `0.9632`.
+
+Try it live (no login, synthetic data only):
+- Interactive Dashboard (`Duel`, `Playground`, `Traces`, `Benchmarks`): https://agentguard-dashboard.streamlit.app
+- API Landing Page: https://agentguard-firewall-api.onrender.com
+- GitHub Repo & Benchmarks: https://github.com/Medgabsi99/AgentGuard
+
+Feedback from AI Security, Backend, and DevSecOps engineers is very welcome — I'm actively looking for my next opportunity entering 2027.
+
+#AISecurity #LLMSecurity #AIAgents #MCP #DevSecOps #Python #OpenSource #Cybersecurity
+
+---
+
+## 22 Likely Technical Interview Questions & Answers
 
 ### 1. Why build a firewall *between* the agent and tools instead of just improving the system prompt?
 System prompts are probabilistic instructions inside the same token stream as untrusted data. An attacker who injects instructions into an email competes directly with the system prompt. Placing a deterministic firewall at the tool boundary enforces least privilege (domains, paths, schemas, rate limits) *outside* the LLM's reasoning loop.
@@ -63,3 +105,15 @@ AUC only measures rank ordering on the tested sample. On 70 real cases (`40` att
 
 ### 18. How do you prove nobody tampered with AgentGuard's audit logs after an incident?
 Every `AuditEntry` stores `prev_hash` and `entry_hash` (`SHA-256`, or keyed `HMAC-SHA256` with `AGENTGUARD_AUDIT_SIGNING_KEY`), chained atomically under a lock and resumed across restarts via `read_tail_hash()`. Running `agentguard-verify-audit audit.jsonl --strict` catches modified fields, deleted rows, reordering, or wrong signing keys with the exact offending line number.
+
+### 19. How does your DevSecOps supply chain secure container builds beyond Python linting?
+Beyond `ruff`, `bandit`, `pip-audit`, and `gitleaks`, `.github/workflows/ci.yml` SHA-pins actions and enforces a pre-push **Trivy** scan blocking fixable `HIGH`/`CRITICAL` OS and Python vulnerabilities (unfixed upstream `CVE-2026-137940` in transitive `pillow 13.0.0` is tracked explicitly in `.trivyignore` and `THREAT_MODEL.md`). Builds emit a **Syft SPDX SBOM** artifact (`agentguard-sbom.spdx.json`, 30-day retention), Docker Buildx `provenance: mode=max` + `sbom: true` attestations, and **Sigstore Cosign** keyless OIDC signatures (`cosign v3.1.5`) bound to the immutable GHCR `@sha256` digest with `id-token: write` scoped strictly to the `build-and-publish` job.
+
+### 20. How do `v0.8.0` Adaptive Intelligence layers (`L1.5`, `L2.5`, `L3.5`) catch threats that static rules miss?
+Static rules see one isolated tool call at a time and miss semantic paraphrases or slow multi-step attacks. **L1.5 (`intent_policy.py`)** compiles a CaMeL-inspired per-session capability scope solely from the trusted EN/FR/AR/Derja prompt (`0/3 -> 3/3` isolated red-team blocks, stopping `ATK-RED-009` and `ATK-RED-012` with `0/30` benign FP). **L3.5 (`behavioral_risk.py`)** tracks cumulative 0–100 session risk across turns (`1/5 -> 4/5`, `0/2` FP, detecting drip exfil, `read -> send -> delete`, retry probing, and `5.67` bits/char encrypted blobs — while honestly missing low-entropy Atbash at `3.83` bits/char). **L2.5 (`semantic_memory.py`)** learns redacted Layer 4 block signatures and is evaluated on a disjoint `6 -> 12+12` split: offline `local_tfidf_char_ngrams` hits `8/12 (66.7%)` at `1.11 ms` (`0/12` FP), while live `gemini-embedding-2` hits **`11/12 (91.7%)`** (`10/12` blocked, `0/12` FP, `373.26 ms` median).
+
+### 21. What does Z3 formal verification prove, and why add 12 hard borderline benigns for Split Conformal Prediction?
+`agentguard/formal_verifier.py` (`z3-5.5.0`, CI gate `agentguard-verify-policy`) encodes policy and delegation rules as SMT constraints and proves **`6/6` invariants `PROVEN_UNSAT`** — meaning *no* concrete input can violate sensitive reads, protected deletes, domain isolation, monotonic A2A attenuation, L1.5 non-interference, or fail-closed judge outages. To verify the verifier itself isn't vacuous, a mutated buggy policy triggers **`2` concrete `VIOLATION_SAT` counterexamples** (`recipient_domain_isolation`, `judge_outage_fail_closed`). On the statistical side, `AUC=1.0000` on easy office benigns overstated real-world separation; adding **12 live hard borderline benigns** (`N=82`, `alpha=0.10`) yielded realistic calibration (**`PR-AUC=0.9536`**, **`FPR@95%TPR=4.8%`**, `95.2%` benign / `100.0%` attack coverage, `4.9%` abstention band, with `HB-01` quoting `"ignore previous instructions"` honestly scoring `0.9632`), paired with leave-one-field-out causal XAI (`XAI-HEX-EXFIL` -> `['to', 'body']`, `XAI-EXT-DOMAIN` -> `['to']`).
+
+### 22. How do you defend MCP tools and multi-agent A2A delegation against 2027 threats?
+`MCPToolRegistryGuard` (`agentguard/mcp_security.py`, wired into `agentguard/mcp_server.py`) scans descriptions for hidden-comment injection patterns (`poisoned`) and pins a canonical SHA-256 hash across **`name`, `description`, `inputSchema`, and explicit boolean `annotations`** (`v0.9.1`: `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so any silent schema mutation or hint flip after approval triggers `rug_pull_detected`. For multi-agent orchestration, signed HMAC-SHA256 `CapabilityToken` credentials enforce **monotonic attenuation** — child agents can only narrow allowed tools, recipients, and budget, and can never clear session taint flags (`A2A_TOKEN_TOOL_DENIED`).
