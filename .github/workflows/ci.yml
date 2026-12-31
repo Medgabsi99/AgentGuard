@@ -187,7 +187,30 @@ jobs:
         env:
           IMAGE_NAME: ${{ steps.image_ref.outputs.name }}
           IMAGE_DIGEST: ${{ steps.build_push.outputs.digest }}
-        run: cosign sign --yes "${IMAGE_NAME}@${IMAGE_DIGEST}"
+        run: |
+          IMAGE_REF="${IMAGE_NAME}@${IMAGE_DIGEST}"
+          for attempt in 1 2 3 4 5 6; do
+            if docker buildx imagetools inspect "$IMAGE_REF" >/dev/null 2>&1; then
+              echo "Manifest visible on GHCR (attempt ${attempt})."
+              break
+            fi
+            if [ "$attempt" -eq 6 ]; then
+              echo "::warning::Manifest not yet visible via imagetools after 6 checks; attempting cosign anyway."
+            else
+              echo "Waiting for GHCR manifest propagation (attempt ${attempt}/6)..."
+              sleep $((attempt * 5))
+            fi
+          done
+          for attempt in 1 2 3; do
+            if cosign sign --yes "$IMAGE_REF"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "cosign sign failed (attempt ${attempt}/3), retrying after GHCR propagation delay..."
+            sleep $((attempt * 10))
+          done
 
   release-and-deploy:
     name: Tag Release & Deploy (Render Hook)
