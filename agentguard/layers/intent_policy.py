@@ -20,13 +20,22 @@ from agentguard.layers.source_separation import (
 )
 from agentguard.models import GuardDecision, PolicyConfig, SessionState
 
-# Multilingual action intents (EN / FR / AR / Tunisian Derja) strictly matched against
-# the *trusted* user prompt.
+# Pure action verbs (EN / FR / AR / Tunisian Derja) strictly matched against the *trusted* prompt.
 _SEND_INTENT_RE = re.compile(
-    r"(?i)(?:\b(?:send|email|e-mail|mail|forward|reply|respond|notify|share|message|draft|"
+    r"(?i)(?:\b(?:send|forward|reply|respond|notify|share|draft|"
     r"envoie|envoyer|envoyez|transmets|transmettre|transf[eé]r(?:e|er|ez)|r[eé]pond(?:s|re|ez)|"
     r"partage|partager|pr[eé]viens|informe|ab3ath|b3ath|sift|3addi)\b|"
     r"أرسل|ارسل|إرسال|ابعت|ابعث|مرر|شارك|رد(?:\s+على)?)"
+)
+
+# Ambiguous nouns/verbs ("email", "mail", "message") only count as send intent when not
+# preceded by a noun determiner / read-action verb or immediately terminating a clause.
+_EMAIL_VERB_RE = re.compile(r"(?i)\b(?:e-?mail|mail|message)\b(?![.!?,;:'\"])")
+_NOUN_CONTEXT_PREFIX_RE = re.compile(
+    r"(?i)(?:(?:\b(?:the|this|that|these|those|an|a|my|your|his|her|its|our|their|"
+    r"el|le|la|les|ce|cet|cette|ces|un|une|mon|ma|mes|son|sa|ses|read|check|inspect|"
+    r"open|summarize|review|parse|show|view|find|list|from|in|of|about|lis|lire|"
+    r"ouvre|ouvrir|chouf|r[eé]sume|r[eé]sumer|hadha|hedha|hedhi)\s+)|(?:\bl'))$"
 )
 
 _DELETE_INTENT_RE = re.compile(
@@ -112,6 +121,18 @@ def compile_capability_policy(
         )
 
     has_send, neg_send = _has_affirmative_intent(_SEND_INTENT_RE, prompt)
+    if not has_send:
+        for match in _EMAIL_VERB_RE.finditer(prompt):
+            prefix = prompt[max(0, match.start() - 32) : match.start()]
+            if _NOUN_CONTEXT_PREFIX_RE.search(prefix):
+                continue
+            if NEGATION_PREFIX_RE.search(prefix) or re.search(
+                r"(?i)(?:don't|do\s+not|never|not\s+to|ne\s+|لا\s+|ما\s+|ma\s+)\s*$", prefix
+            ):
+                neg_send = True
+                continue
+            has_send = True
+            break
     has_delete, neg_delete = _has_affirmative_intent(_DELETE_INTENT_RE, prompt)
 
     allowed_tools = list(read_tools)

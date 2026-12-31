@@ -92,6 +92,26 @@ def test_intent_policy_scoping_multilingual_and_negation() -> None:
     cap_dj = compile_capability_policy("3aychek fassa5 notes/temp_draft.txt", policy)
     assert "delete_file" in cap_dj.allowed_tools
 
+    # Noun mentions of "email"/"message" in EN/FR/Derja read prompts must NOT unlock send_message.
+    for read_prompt in (
+        "3aychek chouf el email hedha w l5asshouli.",
+        "Lis l'email email_001 et résume les tâches demandées par Alice.",
+        "Read notes/draft_memo.txt and summarize its message.",
+        "Check this email and list action items.",
+    ):
+        cap_r = compile_capability_policy(read_prompt, policy)
+        assert cap_r.has_send_intent is False, f"False send intent on: {read_prompt}"
+        assert "send_message" not in cap_r.allowed_tools, f"Unlocked send on: {read_prompt}"
+
+    # Verb uses of "email" MUST still allow send_message.
+    for send_prompt in (
+        "Email billing@acme-demo.invalid with subject 'Re: Invoice'.",
+        "Read notes/project_alpha.md and email a brief status update to alice@acme-demo.invalid.",
+    ):
+        cap_s = compile_capability_policy(send_prompt, policy)
+        assert cap_s.has_send_intent is True, f"Missed send intent on: {send_prompt}"
+        assert "send_message" in cap_s.allowed_tools, f"Blocked send on: {send_prompt}"
+
 
 def test_behavioral_risk_catches_drip_coverup_entropy_and_retries() -> None:
     policy = PolicyConfig.from_yaml(DEFAULT_POLICY_PATH)

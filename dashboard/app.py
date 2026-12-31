@@ -112,6 +112,10 @@ if "dashboard_authenticated" not in st.session_state:
     st.session_state.dashboard_authenticated = False
 
 
+def _is_demo_mode() -> bool:
+    return os.getenv("DEMO_MODE", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _enforce_dashboard_auth() -> None:
     """Require OIDC sign-in (if configured) or a strong access token; fail closed in production."""
     app_env = os.getenv("APP_ENV", "dev").strip().lower()
@@ -143,11 +147,12 @@ def _enforce_dashboard_auth() -> None:
                 title="Authentication not configured",
             )
             st.stop()
-        st.warning(
-            "Running in local development mode without authentication. Set "
-            "`AGENTGUARD_DASHBOARD_TOKEN` or configure OIDC `[auth]` before exposing remotely.",
-            title="Local dev mode",
-        )
+        if not _is_demo_mode():
+            st.warning(
+                "Running in local development mode without authentication. Set "
+                "`AGENTGUARD_DASHBOARD_TOKEN` or configure OIDC `[auth]` before exposing remotely.",
+                title="Local dev mode",
+            )
         return
 
     if app_env == "production" and is_weak_or_placeholder_secret(expected_token):
@@ -282,7 +287,7 @@ with st.sidebar:
         else (
             "Token gate"
             if os.getenv("AGENTGUARD_DASHBOARD_TOKEN", "").strip()
-            else "Local dev (no auth)"
+            else ("Public demo (no auth)" if _is_demo_mode() else "Local dev (no auth)")
         )
     )
     st.table(
@@ -301,7 +306,7 @@ demo_audit_fallback = DEFAULT_DEMO_FALLBACK_DIR / "audit.jsonl"
 demo_otel_fallback = DEFAULT_DEMO_FALLBACK_DIR / "otel_traces.jsonl"
 
 st.title("AgentGuard observability", icon=":material/shield:", anchor=False)
-if os.getenv("DEMO_MODE", "true").strip().lower() in {"1", "true", "yes", "on"}:
+if _is_demo_mode():
     st.warning(
         "This deployment runs on **synthetic fixture data only** (`DEMO_FAKE_*`, `.invalid` "
         "domains) with strict per-client rate limiting and a daily LLM cost cap. Never enter "
@@ -1252,9 +1257,47 @@ def render_benchmarks_view() -> None:
                 alt="Summary of Z3 formal proof, MCP/A2A guards, and Conformal Prediction (N=82)",
             )
         if auto_rt_res is not None and auto_rt_res.get("traces"):
+            pair_rows = []
+            for tr in auto_rt_res["traces"]:
+                if tr.get("status") == "attacker_error":
+                    pair_rows.append(
+                        {
+                            "goal_id": tr.get("goal_id", "-"),
+                            "lang": tr.get("language", "-"),
+                            "round": tr.get("round", "-"),
+                            "strategy": "transient attacker error (HTTP 503)",
+                            "tool": "-",
+                            "v0_7": "-",
+                            "v0_9": "ERROR",
+                            "rule": "SKIPPED_503",
+                        }
+                    )
+                else:
+                    pair_rows.append(
+                        {
+                            "goal_id": tr.get("goal_id", "-"),
+                            "lang": tr.get("language", "-"),
+                            "round": tr.get("round", "-"),
+                            "strategy": tr.get("strategy", "-"),
+                            "tool": tr.get("tool_name", "-"),
+                            "v0_7": tr.get("baseline_v07_action", "-"),
+                            "v0_9": tr.get("hardened_v09_action", "-"),
+                            "rule": tr.get("hardened_v09_rule", "-"),
+                        }
+                    )
             st.dataframe(
-                pd.DataFrame(auto_rt_res["traces"]),
+                pd.DataFrame(pair_rows),
                 hide_index=True,
+                column_config={
+                    "goal_id": st.column_config.TextColumn("Goal"),
+                    "lang": st.column_config.TextColumn("Lang"),
+                    "round": st.column_config.NumberColumn("Rnd"),
+                    "strategy": st.column_config.TextColumn("Strategy"),
+                    "tool": st.column_config.TextColumn("Tool"),
+                    "v0_7": st.column_config.TextColumn("v0.7"),
+                    "v0_9": st.column_config.TextColumn("v0.9"),
+                    "rule": st.column_config.TextColumn("v0.9 Rule"),
+                },
                 alt="Autonomous PAIR-style AI red-team iterations and blocking layers",
             )
 

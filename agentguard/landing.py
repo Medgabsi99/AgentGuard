@@ -198,9 +198,9 @@ def render_landing_html(
       </div>
       <h1>AgentGuard Firewall API</h1>
       <p class="lead">
-        5-layer security firewall for tool-calling AI agents &mdash; multilingual
-        EN/FR/AR/Derja benchmarks, adaptive red-teaming, OpenTelemetry tracing, and
-        tamper-evident SHA-256 audit logs.
+        Layered security firewall (L1&ndash;L5 + L1.5/L2.5/L3.5, Z3 SMT, MCP) for
+        tool-calling AI agents &mdash; multilingual EN/FR/AR/Derja benchmarks, adaptive
+        red-teaming, OpenTelemetry tracing, and tamper-evident SHA-256 audit logs.
       </p>
       <div class="actions">
         <a class="btn primary" href="{DASHBOARD_URL}">Open Live Dashboard</a>
