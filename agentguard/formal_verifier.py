@@ -49,7 +49,7 @@ def _require_z3() -> Any:
     except ImportError as exc:
         raise RuntimeError(
             "z3-solver is not installed. Install with: uv sync --extra formal "
-            "(or pip install 'agentguard[formal]')."
+            "(or pip install 'agentguard-fw[formal]')."
         ) from exc
     return z3
 

@@ -130,7 +130,7 @@ def create_target_service_app(
 
     app = FastAPI(
         title="AgentGuard Synthetic Target Agent Service",
-        version="0.9.1",
+        version="0.9.2",
         docs_url="/docs" if cfg.app_env != "production" else None,
         redoc_url=None,
     )

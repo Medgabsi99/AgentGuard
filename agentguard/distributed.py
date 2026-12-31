@@ -71,7 +71,7 @@ class RedisRateLimiter:
             except ImportError as exc:
                 raise RuntimeError(
                     "Redis backend requires optional dependency: "
-                    "pip install 'agentguard[distributed]'"
+                    "pip install 'agentguard-fw[distributed]'"
                 ) from exc
             self._client = redis.Redis.from_url(
                 redis_url,
@@ -129,7 +129,7 @@ class RedisDailyCostBudget:
             except ImportError as exc:
                 raise RuntimeError(
                     "Redis backend requires optional dependency: "
-                    "pip install 'agentguard[distributed]'"
+                    "pip install 'agentguard-fw[distributed]'"
                 ) from exc
             self._client = redis.Redis.from_url(
                 redis_url,
@@ -196,7 +196,7 @@ class PostgresLogStore:
             except ImportError as exc:
                 raise RuntimeError(
                     "PostgreSQL backend requires optional dependency: "
-                    "pip install 'agentguard[distributed]'"
+                    "pip install 'agentguard-fw[distributed]'"
                 ) from exc
             self._conn = psycopg.connect(dsn, autocommit=True, connect_timeout=5)
         self._ensure_schema()

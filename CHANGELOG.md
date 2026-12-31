@@ -3,6 +3,13 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.2] - 2026-12-31
+
+### Changed & Added (PyPI Trusted Publishing Readiness)
+- **PyPI distribution name `agentguard-fw` (`pyproject.toml`):** renamed distribution metadata from `agentguard` (colliding under PEP 503 with unrelated `agent-guard` on PyPI) to `agentguard-fw` while keeping Python imports (`import agentguard`) and CLI scripts (`agentguard-api`, `agentguard-mcp`, `agentguard-verify-audit`, `agentguard-verify-policy`) unchanged. Updated optional-dependency install hints in `agentguard/distributed.py` and `agentguard/formal_verifier.py`.
+- **Clean sdist (`pyproject.toml`):** switched Hatchling sdist config from `include` to `only-include` so `.gitignore` and `attacks/README.md` are excluded from source tarballs.
+- **Automated PyPI Trusted Publishing CI job (`.github/workflows/ci.yml`):** added SHA-pinned `publish-pypi` job (`pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086` `v1.14.3`) using GitHub Actions OIDC (`id-token: write`, `environment: pypi`, PEP 740 `attestations: true`), tag-triggered after `lint-and-test`, `security-scans`, and `build-and-publish`, with build-time README link rewriting for PyPI rendering and `twine check --strict`.
+
 ## [0.9.1] - 2026-12-31
 
 ### Added & Hardened (MCP Spec Tool Annotations)

@@ -5,7 +5,8 @@
 ![CI](https://github.com/Medgabsi99/AgentGuard/actions/workflows/ci.yml/badge.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
-![Version 0.9.1](https://img.shields.io/badge/version-0.9.1-green.svg)
+![Version 0.9.2](https://img.shields.io/badge/version-0.9.2-green.svg)
+[![PyPI](https://img.shields.io/pypi/v/agentguard-fw.svg)](https://pypi.org/project/agentguard-fw/)
 [![Live Dashboard](https://img.shields.io/badge/Live_Dashboard-Streamlit-FF4B4B.svg)](https://agentguard-dashboard.streamlit.app)
 [![Live API](https://img.shields.io/badge/Live_API-Render-46E3B7.svg)](https://agentguard-firewall-api.onrender.com)
 
@@ -172,7 +173,12 @@ Measured locally via Locust `2.48.0` ([`reports/load_test_results.json`](reports
 ## Quick Start & Reproduce
 
 ```bash
-# Install locked Python 3.12 environment (core + API + observability + dev/security)
+# Install from PyPI (once published) — Python import stays `import agentguard`
+pip install agentguard-fw            # core firewall + default_policy.yaml + MCP server
+pip install "agentguard-fw[api]"     # FastAPI service
+pip install "agentguard-fw[formal]"  # Z3 SMT formal policy verifier
+
+# Or install locked Python 3.12 dev environment (core + API + observability + dev/security)
 uv sync --locked --extra api --extra observability --dev
 
 # Run lint, security scans, tests, and zero-API CI replay gate
@@ -204,7 +210,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 
 ## Security, Observability & Operations
 
-- **Self-Hardening & Reliability (`v0.2.0`–`v0.9.1`):** secret/PII log redaction, **SHA-256 / HMAC-SHA256 tamper-evident audit hash chain** (`agentguard-verify-audit`, `AGENTGUARD_AUDIT_SIGNING_KEY`), ROT13/Caesar/split-secret DLP, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP, in-process / SQLite WAL / **distributed Redis + Postgres** backends (`agentguard[distributed]`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, **Trivy container scanning** (blocking fixable `HIGH`/`CRITICAL` pre-push), **Syft SPDX SBOM + Buildx provenance**, **Sigstore Cosign keyless OIDC image signing** (SHA-pinned actions), and Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
+- **Self-Hardening & Reliability (`v0.2.0`–`v0.9.2`):** secret/PII log redaction, **SHA-256 / HMAC-SHA256 tamper-evident audit hash chain** (`agentguard-verify-audit`, `AGENTGUARD_AUDIT_SIGNING_KEY`), ROT13/Caesar/split-secret DLP, canary honeytoken tripwires (`DET_CANARY_TOKEN_TRIPWIRE`), generic cross-field DLP, in-process / SQLite WAL / **distributed Redis + Postgres** backends (`agentguard-fw[distributed]`), explicit Gemini HTTP timeouts (`GEMINI_TIMEOUT_MS`), multi-turn taint-preserving HTTP demo sessions, `gemini-decision-2` & asymmetric `HybridCascadeJudgeBackend` (`JUDGE_MODEL=hybrid`), differentiated fail modes, constant-time `X-API-Key` & dashboard OIDC/token auth, `bandit`, `pip-audit`, `gitleaks`, **Trivy container scanning** (blocking fixable `HIGH`/`CRITICAL` pre-push), **Syft SPDX SBOM + Buildx provenance**, **Sigstore Cosign keyless OIDC image signing** (SHA-pinned actions), **PyPI Trusted Publishing OIDC with PEP 740 attestations**, and Dependabot — see [`THREAT_MODEL.md`](THREAT_MODEL.md).
 - **Observability:** OpenTelemetry parent/child spans (`langfuse.observation.type="guardrail"`, local JSONL or OTLP/HTTP to Langfuse Cloud free tier, Jaeger, or Grafana Tempo), **native Prometheus `/metrics/prom`**, + Streamlit 1.69 dashboard with **Live feed** (hash-chain integrity status), **Before/After Duel** (real recorded Gemini attacks), **Interactive Playground**, **Traces**, and **Benchmarks** (ablation, red-team, judge showdown, Locust, fuzzer heatmap, ROC curve).
 - **Deployment:** live interactive dashboard on **Streamlit Community Cloud** at `https://agentguard-dashboard.streamlit.app` (`dashboard/requirements.txt`), live API on **Render Free** at `https://agentguard-firewall-api.onrender.com` (browsers receive a CSP-hardened HTML landing page on `GET /`; API callers receive JSON; `X-API-Key` required on `/v1/*`; `/health` & `/ready` public; synthetic demo mode enforced), multi-stage non-root `Dockerfile`, 4-service `docker-compose.yml`, [`render.yaml`](render.yaml) blueprint, GHCR CI/CD + tag releases in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`RUNBOOK.md`](RUNBOOK.md), and [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -223,7 +229,7 @@ uv run python -m benchmark.runner --mode live --run-id v1 --runs 3 --resume --rp
 - **Replay CI scope:** GitHub Actions replays the 84 recorded baseline proposals (explicitly skipping the 20 unrecorded Phase 5/7 cases).
 - **Local verification boundaries:** both default (`docker-compose.yml`) and distributed Redis+Postgres (`docker-compose.distributed.yml`) Compose stacks are verified live locally; `gitleaks`, **Trivy**, **Syft SBOM**, and **Cosign** run in CI; and `CVE-2026-137940` (`pillow 13.0.0`, transitive via `streamlit`, unfixed upstream) is unreachable and explicitly documented in [`THREAT_MODEL.md`](THREAT_MODEL.md) and `.trivyignore`.
 - **Synthetic data only:** All emails, files, and `DEMO_FAKE_*` markers are strictly fictional (`.invalid` domains). Never send real PII or credentials to free-tier LLMs.
-- **Visibility & PyPI:** wheel/sdist build locally (`uv build`); PyPI publication and switching the GitHub repo from `PRIVATE` to `PUBLIC` are manual owner steps. Render Free spins down after 15 min idle (30–60 s cold start) and uses ephemeral `/tmp` storage.
+- **Distribution & Hosting:** published via PyPI Trusted Publishing (OIDC) as `agentguard-fw` (import name stays `agentguard`; distribution renamed because `agentguard` collides under PEP 503 with unrelated `agent-guard`). Render Free spins down after 15 min idle (30–60 s cold start) and uses ephemeral `/tmp` storage.
 
 ## Author
 

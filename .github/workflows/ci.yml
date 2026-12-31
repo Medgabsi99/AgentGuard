@@ -216,3 +216,71 @@ jobs:
           else
             echo "RENDER_DEPLOY_HOOK_URL secret not configured; skipping remote deploy."
           fi
+
+  publish-pypi:
+    name: Build & Publish to PyPI (Trusted Publishing OIDC)
+    needs: [lint-and-test, security-scans, build-and-publish]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/agentguard-fw/
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: Rewrite relative README links for PyPI rendering
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          ref = os.environ["REF_NAME"]
+          repo_raw = f"https://raw.githubusercontent.com/Medgabsi99/AgentGuard/{ref}/"
+          repo_blob = f"https://github.com/Medgabsi99/AgentGuard/blob/{ref}/"
+          readme = Path("README.md")
+          text = readme.read_text(encoding="utf-8")
+
+          def _rewrite_img(match: re.Match[str]) -> str:
+              alt, target = match.group(1), match.group(2)
+              if target.startswith(("http://", "https://", "#", "mailto:")):
+                  return match.group(0)
+              return f"![{alt}]({repo_raw}{target})"
+
+          def _rewrite_link(match: re.Match[str]) -> str:
+              prefix, label, target = match.group(1), match.group(2), match.group(3)
+              if prefix == "!" or target.startswith(("http://", "https://", "#", "mailto:")):
+                  return match.group(0)
+              return f"{prefix}[{label}]({repo_blob}{target})"
+
+          text = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", _rewrite_img, text)
+          text = re.sub(r"(!?)\[([^\]]+)\]\(([^)]+)\)", _rewrite_link, text)
+          text = text.replace("](LICENSE)", f"]({repo_blob}LICENSE)")
+          readme.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Validate distributions with twine
+        run: uvx twine check --strict dist/*
+
+      - name: Publish package distributions to PyPI via OIDC
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          attestations: true
+          skip-existing: false

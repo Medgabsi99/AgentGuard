@@ -3,8 +3,8 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "agentguard"
-version = "0.9.1"
+name = "agentguard-fw"
+version = "0.9.2"
 description = "Layered security firewall for tool-calling AI agents with reproducible attack benchmarks."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -37,6 +37,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/Medgabsi99/AgentGuard"
+Demo = "https://agentguard-dashboard.streamlit.app"
 Repository = "https://github.com/Medgabsi99/AgentGuard"
 Issues = "https://github.com/Medgabsi99/AgentGuard/issues"
 Changelog = "https://github.com/Medgabsi99/AgentGuard/blob/main/CHANGELOG.md"
@@ -81,8 +82,8 @@ dev = [
 packages = ["agentguard"]
 
 [tool.hatch.build.targets.sdist]
-include = [
-    "agentguard/**",
+only-include = [
+    "agentguard",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
