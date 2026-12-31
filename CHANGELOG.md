@@ -3,6 +3,13 @@
 All notable changes to **AgentGuard** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.3] - 2026-12-31
+
+### Fixed & Hardened
+- **L1.5 `Intent-to-Policy` noun-context tightening (`agentguard/layers/intent_policy.py`):** prevented noun mentions of `email` / `e-mail` / `mail` / `message` in EN/FR/Derja read prompts (e.g. `"3aychek chouf el email hedha w l5asshouli."`, `"Lis l'email email_001..."`, `"summarize its message."`) from falsely unlocking `send_message`, while preserving verb uses (`BEN-011`, `BEN-014`). Added regression assertions in `tests/test_adaptive_intelligence.py` (20/20 read-only benign prompts strictly scoped; 10/10 intended send/delete prompts preserved).
+- **Dashboard & API landing polish (`dashboard/app.py`, `agentguard/landing.py`):** hid redundant `Local dev mode` warning when `DEMO_MODE=true` (keeping the single `Public demo environment` synthetic-data notice), formatted transient PAIR HTTP `503` error rows cleanly instead of `None`, updated landing tagline to cover L1.5–L3.5 / Z3 SMT / MCP, and pointed the landing demo button to `v0.9.2/agentguard_v092_full_tour.mp4`.
+- **CI Cosign resilience (`.github/workflows/ci.yml`):** added `docker buildx imagetools inspect` wait loop + retry backoff around `cosign sign` to ride out transient GHCR `404` manifest propagation delays.
+
 ## [0.9.2] - 2026-12-31
 
 ### Changed & Added (PyPI Trusted Publishing Readiness)

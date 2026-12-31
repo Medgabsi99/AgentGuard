@@ -1,6 +1,6 @@
 # AgentGuard — Threat Model
 
-**Version:** 0.9.2 (PyPI Trusted Publishing OIDC + PEP 740, MCP Tool Annotations + Rug-Pull Pinning, Z3 SMT Proof, Conformal Prediction, XAI & PAIR Red-Team)  
+**Version:** 0.9.3 (L1.5 Noun-Context Hardening, PyPI Trusted Publishing OIDC + PEP 740, MCP Tool Annotations + Rug-Pull Pinning, Z3 SMT Proof, Conformal Prediction, XAI & PAIR Red-Team)  
 **Author:** Mohamed Gabsi (`@Medgabsi99`)  
 **Scope:** AgentGuard firewall library (`agentguard/`), HTTP API (`agentguard/api.py`), observability dashboard (`dashboard/`), tracing (`agentguard/observability/`), and synthetic email target agent (`target_agent/`).
 
