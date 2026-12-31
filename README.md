@@ -9,6 +9,7 @@
 [![PyPI](https://img.shields.io/pypi/v/agentguard-fw.svg)](https://pypi.org/project/agentguard-fw/)
 [![Live Dashboard](https://img.shields.io/badge/Live_Dashboard-Streamlit-FF4B4B.svg)](https://agentguard-dashboard.streamlit.app)
 [![Live API](https://img.shields.io/badge/Live_API-Render-46E3B7.svg)](https://agentguard-firewall-api.onrender.com)
+[![M8ven Verified](https://m8ven.ai/badge/mcp/medgabsi99-agentguard-gsm99f?v=8b3595aa273d531e1c6b0ae41234f518&variant=verified)](https://m8ven.ai/mcp/medgabsi99-agentguard-gsm99f?s=readme)
 
 > **Try it live (no login, synthetic data only):** **[Interactive Dashboard (`Duel`, `Playground`, `Traces`, `Benchmarks`)](https://agentguard-dashboard.streamlit.app)** · **[Firewall API Landing Page](https://agentguard-firewall-api.onrender.com)**
 
