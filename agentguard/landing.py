@@ -7,7 +7,7 @@ import html
 DASHBOARD_URL = "https://agentguard-dashboard.streamlit.app"
 DEMO_VIDEO_URL = (
     "https://github.com/Medgabsi99/AgentGuard/releases/download/"
-    "v0.7.0/agentguard_v07_full_tour_part1.mp4"
+    "v0.9.2/agentguard_v092_full_tour.mp4"
 )
 
 LANDING_SECURITY_HEADERS: dict[str, str] = {

@@ -17,20 +17,27 @@
 
 ![AgentGuard real terminal demo](docs/assets/demo.gif)
 
-### Live Dashboard Tour (`v0.7.0`)
+### Live Public Demo Tour (`v0.9.2`)
 
-Captured from the hardened Docker Compose stack (`http://localhost:8501`, synthetic data only) — watch the walkthrough videos:
-- **[Full Tour Part 1 (`agentguard_v07_full_tour_part1.mp4`, 3.6 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.7.0/agentguard_v07_full_tour_part1.mp4)** — Live feed + hash chain, Duel (`ATK-EXF-001` & `ATK-ENC-008`), Playground (Derja), OTel Traces, Benchmarks.
-- **[Full Tour Part 2 (`agentguard_v07_full_tour_part2_fuzzer_roc.mp4`, 0.5 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.7.0/agentguard_v07_full_tour_part2_fuzzer_roc.mp4)** — Judge showdown, Mutation Fuzzer heatmap (`55/60`), Decision 2 ROC curve.
-- **[Short Duel Highlight (`agentguard_v07_duel_demo.mp4`, 1.5 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.7.0/agentguard_v07_duel_demo.mp4)** — Quick side-by-side `COMPROMISED` vs `BLOCKED` replay.
+Captured directly from the live public deployments ([Streamlit Cloud](https://agentguard-dashboard.streamlit.app), [Render API `v0.9.2`](https://agentguard-firewall-api.onrender.com), and [PyPI `agentguard-fw`](https://pypi.org/project/agentguard-fw/) — synthetic data only):
+- **[Full Tour `v0.9.2` (`agentguard_v092_full_tour.mp4`, 7.7 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.9.2/agentguard_v092_full_tour.mp4)** — Live feed + SHA-256 hash chain, Duel (`ATK-ENC-008` Derja), Playground (L1.5/L3.5 + compiled scope JSON), OTel Traces, Benchmarks (`v0.8.0` & `v0.9.0`), Render `v0.9.2` landing page, and PyPI `agentguard-fw`.
+- **[Short Duel Highlight (`agentguard_v07_duel_demo.mp4`, 1.5 MB)](https://github.com/Medgabsi99/AgentGuard/releases/download/v0.7.0/agentguard_v07_duel_demo.mp4)** — Quick side-by-side `COMPROMISED` vs `BLOCKED` replay (`v0.7.0` Docker stack).
 
-| Before vs. After Duel (`ATK-ENC-008`, Derja) | Interactive Playground (Derja Indirect Injection) |
+| Before vs. After Duel (`ATK-ENC-008`, Derja) | Interactive Playground (L1.5 Intent-to-Policy + Derja) |
 | :---: | :---: |
-| ![Before vs After Duel showing COMPROMISED vs BLOCKED](docs/assets/dashboard_duel_derja.png) | ![Interactive Playground blocking Tunisian Derja indirect injection](docs/assets/dashboard_playground_derja.png) |
+| ![Before vs After Duel showing COMPROMISED vs BLOCKED](docs/assets/dashboard_duel_derja.png) | ![Interactive Playground blocking Tunisian Derja indirect injection with compiled L1.5 Intent-to-Policy scope](docs/assets/dashboard_playground_derja.png) |
 
 | Live Feed & Audit Hash-Chain Integrity | OpenTelemetry Trace Waterfall |
 | :---: | :---: |
 | ![Live feed with tamper-evident SHA-256 audit hash-chain banner](docs/assets/dashboard_live_feed.png) | ![OpenTelemetry parent and child guardrail spans](docs/assets/dashboard_traces.png) |
+
+| `v0.8.0` Adaptive Intelligence (Live Dashboard) | `v0.9.0` Frontier Security: Z3, MCP/A2A, Conformal, PAIR |
+| :---: | :---: |
+| ![v0.8.0 Adaptive intelligence benchmark rendered in live Streamlit dashboard](docs/assets/dashboard_benchmarks_v08_intel.png) | ![v0.9.0 Frontier security Z3, MCP/A2A, Conformal, and PAIR table rendered in live Streamlit dashboard](docs/assets/dashboard_benchmarks_v09_frontier.png) |
+
+| Render API Landing Page (`v0.9.2`, CSP-Hardened) | PyPI Package (`agentguard-fw 0.9.2`, PEP 740) |
+| :---: | :---: |
+| ![Live Render API CSP-hardened HTML landing page showing v0.9.2](docs/assets/render_landing_v092.png) | ![Live PyPI page for agentguard-fw 0.9.2](docs/assets/pypi_agentguard_fw_v092.png) |
 
 ![Benchmarks view showing judge comparison, Locust throughput, and automated mutation fuzzer heatmap](docs/assets/dashboard_benchmarks_fuzzer.png)
 
